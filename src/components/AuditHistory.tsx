@@ -44,12 +44,12 @@ export function AuditHistory({
       {/* Section Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[#D1D1D1]">
         <div>
-          <h1
+          <h2
             id="audit-history-heading"
             className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#2B2B2B]"
           >
             Audit History
-          </h1>
+          </h2>
           <p className="mt-1 text-sm text-[#5C5952]">
             {history.length === 0
               ? 'Past tender analyses recorded in server RAM will appear here.'

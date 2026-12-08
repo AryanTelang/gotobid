@@ -1,4 +1,4 @@
-import { Building2, FileText, Plus, RotateCcw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Building2, FileText, Info, Plus, RotateCcw, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { OemContact, SimulatorParams, VaultData } from '../types/tender';
 
@@ -8,6 +8,7 @@ interface SidebarVaultProps {
   simulator: SimulatorParams;
   oemContacts: OemContact[];
   onClose: () => void;
+  onOpenAbout: () => void;
   onChangeSimulator: (next: SimulatorParams) => void;
   onResetSimulator: () => void;
   onInspectVaultDoc: (filename: string, label: string) => void;
@@ -69,6 +70,7 @@ export function SidebarVault({
   simulator,
   oemContacts,
   onClose,
+  onOpenAbout,
   onChangeSimulator,
   onResetSimulator,
   onInspectVaultDoc,
@@ -205,9 +207,21 @@ export function SidebarVault({
                 </dd>
               </div>
               <div>
-                <dt className="text-[#5C5952]">NIC Code · DSC</dt>
-                <dd className="mt-0.5 font-mono font-medium text-[#2B2B2B]">
-                  {vault?.nic_code ?? '27101'} · {vault?.dsc_valid_till ?? '2027-08-15'}
+                <dt className="text-[#5C5952]">NIC Code · Udyam Status</dt>
+                <dd className="mt-0.5 font-mono font-medium text-[#3B7A57]">
+                  {vault?.nic_code ?? '27101'} · {(vault?.udyam_status ?? 'valid').toUpperCase()}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#5C5952]">DSC Expiry Radar</dt>
+                <dd className="mt-0.5 font-mono font-medium text-[#E53A3B] tabular-nums">
+                  Expires in {vault?.dsc_expires_in_days ?? 60} days
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#5C5952]">BIS Validity</dt>
+                <dd className="mt-0.5 font-mono font-medium text-[#3B7A57] tabular-nums">
+                  {vault?.bis_license ?? 'IS-14286'} · {vault?.bis_expires_in_days ?? 180}d left
                 </dd>
               </div>
             </dl>
@@ -286,8 +300,8 @@ export function SidebarVault({
               />
               <SimulatorToggleRow
                 id="sim-expired-dsc"
-                label="Simulate Expired DSC"
-                description="Marks Class-3 Digital Signature token as expired."
+                label="Simulate Expired DSC Time-Bomb"
+                description="Marks Class-3 DSC token as expired (0 days left vs tender validity)."
                 checked={simulator.simulate_expired_dsc}
                 onToggle={(checked) =>
                   onChangeSimulator({ ...simulator, simulate_expired_dsc: checked })
@@ -465,6 +479,21 @@ export function SidebarVault({
               ))}
             </ul>
           </div>
+        </div>
+
+        {/* Sticky Bottom-Left Footer: Subtle "About" Trigger */}
+        <div className="bg-[#F3F0E6] border-t border-[#D8D2C5] px-6 py-3 flex items-center justify-start">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenAbout();
+            }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D8D2C5] rounded-md hover:border-[#2B2B2B] hover:bg-[#F3F0E6] transition-colors"
+          >
+            <Info className="w-4 h-4 text-[#2B2B2B]" aria-hidden="true" />
+            <span>About</span>
+          </button>
         </div>
       </aside>
     </div>

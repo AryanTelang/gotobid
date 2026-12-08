@@ -4,6 +4,8 @@ export type DeclarationType = 'affidavit' | 'msme_exemption';
 
 export type ExtractionMode = 'live_ai' | 'offline_fallback';
 
+export type NavView = 'radar' | 'audits' | 'about';
+
 export interface VaultDocumentInfo {
   filename: string;
   label: string;
@@ -17,9 +19,12 @@ export interface VaultData {
   gstin: string;
   pan: string;
   udyam: string;
+  udyam_status: 'valid' | 'expired';
   nic_code: string;
   turnover_cr: number;
   dsc_valid_till: string;
+  dsc_expires_in_days: number;
+  bis_expires_in_days: number;
   past_proof_type: 'CRAC' | 'CC';
   bis_license: string;
   authorized_signatory: string;
@@ -36,6 +41,8 @@ export interface BidSummary {
   value: string;
   value_cr: number;
   min_turnover_cr: number;
+  emd_amount: number;
+  bid_validity_days: number;
   closes_in_days: number;
   closing_date: string;
   match_percentage: number;
@@ -55,6 +62,7 @@ export interface SimulatorParams {
 export interface ClauseCitation {
   page: number;
   quote: string;
+  clause_ref?: string;
 }
 
 export interface ExtractedTenderClauses {
@@ -63,6 +71,10 @@ export interface ExtractedTenderClauses {
   buyer?: string;
   min_turnover_cr: number;
   turnover_citation: ClauseCitation;
+  emd_amount: number;
+  past_experience_years: number;
+  bid_validity_days: number;
+  validity_citation: ClauseCitation;
   requires_bis: boolean;
   bis_citation: ClauseCitation;
   requires_maf: boolean;
@@ -73,6 +85,24 @@ export interface ExtractedTenderClauses {
   non_blacklisting_citation: ClauseCitation;
   msme_emd_exempt: boolean;
   emd_citation: ClauseCitation;
+}
+
+export interface TenderRequirementsSummary {
+  min_turnover: number;
+  emd_amount: number;
+  mse_emd_exempt: boolean;
+  requires_bis: boolean;
+  requires_oem_maf: boolean;
+  requires_affidavit: boolean;
+  past_experience_years: number;
+  bid_validity_days: number;
+}
+
+export interface TenderCitationsMap {
+  turnover: string;
+  oem_maf: string;
+  emd: string;
+  validity: string;
 }
 
 export interface OemContact {
@@ -90,6 +120,14 @@ export interface OemEmailDraft {
   matched_contact_name?: string | null;
 }
 
+export interface PreBidQueryDraft {
+  bid_id: string;
+  clause_title: string;
+  citation: string;
+  subject: string;
+  letter_text: string;
+}
+
 export interface ComplianceCheckItem {
   id: string;
   title: string;
@@ -98,6 +136,9 @@ export interface ComplianceCheckItem {
   citation: ClauseCitation;
   fix_id?: DeclarationType;
   oem_email_draft?: OemEmailDraft;
+  required_value?: string;
+  current_vault_value?: string;
+  supports_prebid_query?: boolean;
 }
 
 export interface ComplianceSummaryCounts {
@@ -108,12 +149,16 @@ export interface ComplianceSummaryCounts {
 }
 
 export interface ComplianceAuditReport {
+  tender_id: string;
   bid_id: string;
   tender_title: string;
   buyer: string;
+  deadline_days: number;
   is_custom_upload?: boolean;
   extraction_mode: ExtractionMode;
   readiness_score: number;
+  requirements: TenderRequirementsSummary;
+  citations: TenderCitationsMap;
   summary: ComplianceSummaryCounts;
   results: ComplianceCheckItem[];
 }

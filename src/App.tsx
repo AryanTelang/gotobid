@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AboutModal } from './components/AboutModal';
 import { AuditHistory } from './components/AuditHistory';
 import { BidRadar } from './components/BidRadar';
-import { BottomActionBar } from './components/BottomActionBar';
 import { ComplianceAudit } from './components/ComplianceAudit';
+import { ImpactMetricsView } from './components/ImpactMetricsView';
 import { OemEmailModal } from './components/OemEmailModal';
 import { PdfPreviewModal } from './components/PdfPreviewModal';
+import { PreBidQueryModal } from './components/PreBidQueryModal';
 import { SidebarVault } from './components/SidebarVault';
 import { ToastBanner, type ToastMessage } from './components/ToastBanner';
 import { TopBar } from './components/TopBar';
@@ -13,9 +15,12 @@ import type {
   AuditHistoryEntry,
   BidSummary,
   ComplianceAuditReport,
+  ComplianceCheckItem,
   DeclarationType,
+  NavView,
   OemContact,
   OemEmailDraft,
+  PreBidQueryDraft,
   SimulatorParams,
   VaultData,
 } from './types/tender';
@@ -31,6 +36,8 @@ import {
   fetchOemContacts,
   fetchVaultData,
   fetchVaultDocumentBlob,
+  generateOemEmailApi,
+  generatePreBidQueryApi,
   removeOemContact,
   saveOemContact,
 } from './utils/api';
@@ -46,7 +53,7 @@ const DEFAULT_SIMULATOR: SimulatorParams = {
 export default function App() {
   const [vault, setVault] = useState<VaultData | null>(null);
   const [bids, setBids] = useState<BidSummary[]>([]);
-  const [leftTab, setLeftTab] = useState<'radar' | 'history'>('radar');
+  const [activeView, setActiveView] = useState<NavView>('radar');
   const [auditHistory, setAuditHistory] = useState<AuditHistoryEntry[]>([]);
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
   const [oemContacts, setOemContacts] = useState<OemContact[]>([]);
@@ -59,9 +66,10 @@ export default function App() {
 
   const [simulator, setSimulator] = useState<SimulatorParams>(DEFAULT_SIMULATOR);
   const [isVaultOpen, setIsVaultOpen] = useState(false);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
 
-  // Bottom bar auto-fix selections
+  // Auto-Fix Engine selections
   const [includeAffidavit, setIncludeAffidavit] = useState(true);
   const [includeMsmeExemption, setIncludeMsmeExemption] = useState(true);
   const [isCompiling, setIsCompiling] = useState(false);
@@ -70,6 +78,8 @@ export default function App() {
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [oemEmailDraft, setOemEmailDraft] = useState<OemEmailDraft | null>(null);
+  const [preBidQueryDraft, setPreBidQueryDraft] = useState<PreBidQueryDraft | null>(null);
+  const [isDraftingPreBid, setIsDraftingPreBid] = useState(false);
   const [pdfPreview, setPdfPreview] = useState<{
     isOpen: boolean;
     title: string;
@@ -225,6 +235,14 @@ export default function App() {
     showToast('info', 'Simulator reset', 'Restored default MSME Vault parameters (₹3.5 Cr).');
   }, [vault, handleSimulatorChange, showToast]);
 
+  const handleAuditFromRadar = useCallback(
+    async (bidId: string) => {
+      setActiveView('audits');
+      await runBidAudit(bidId, simulator);
+    },
+    [runBidAudit, simulator],
+  );
+
   const handleSaveOemContact = useCallback(
     async (input: { company_name: string; email: string; specialty: string }) => {
       const { contact, contacts } = await saveOemContact(input);
@@ -235,7 +253,6 @@ export default function App() {
         `${contact.company_name} (${contact.email}) added to MSME Vault.`,
       );
 
-      // Re-evaluate active tender so MAF email draft immediately picks up the newly matched OEM
       if (uploadedFileRef.current) {
         const updated = await analyzeUploadedTenderPdf(uploadedFileRef.current, simulator);
         setReport(updated);
@@ -278,6 +295,7 @@ export default function App() {
     setSimulator(entry.simulator);
     setReport(entry.report);
     setAuditError(null);
+    setActiveView('audits');
   }, []);
 
   const handleDeleteHistoryEntry = useCallback(
@@ -310,7 +328,7 @@ export default function App() {
     setIsScanning(true);
     try {
       const refreshed = await fetchMatchedBids();
-      await new Promise((r) => window.setTimeout(r, 450));
+      await new Promise((r) => window.setTimeout(r, 400));
       setBids(refreshed);
       showToast(
         'success',
@@ -323,6 +341,54 @@ export default function App() {
       setIsScanning(false);
     }
   };
+
+  const handleDraftPreBidQuery = useCallback(
+    async (item: ComplianceCheckItem) => {
+      if (!report) return;
+      setIsDraftingPreBid(true);
+      setPreBidQueryDraft(null);
+      try {
+        const draft = await generatePreBidQueryApi({
+          bid_id: report.bid_id,
+          tender_title: report.tender_title,
+          clause_title: item.title,
+          required_value: item.required_value || item.reason,
+          current_vault_value:
+            item.current_vault_value ||
+            `Verified MSME standing (${vault?.company_name ?? 'Suryodaya Solar & Electricals Pvt. Ltd.'})`,
+          citation: `Page ${item.citation.page} — ${item.citation.quote.slice(0, 120)}`,
+        });
+        setPreBidQueryDraft(draft);
+      } catch (err) {
+        showToast(
+          'error',
+          'Could not draft Pre-Bid Query',
+          err instanceof Error ? err.message : 'Please try again.',
+        );
+      } finally {
+        setIsDraftingPreBid(false);
+      }
+    },
+    [report, vault, showToast],
+  );
+
+  const handleDraftOemEmail = useCallback(async () => {
+    if (!report) return;
+    try {
+      const draft = await generateOemEmailApi({
+        bid_id: report.bid_id,
+        tender_title: report.tender_title,
+        deadline_days: report.deadline_days || 7,
+      });
+      setOemEmailDraft(draft);
+    } catch (err) {
+      showToast(
+        'error',
+        'Could not draft OEM email',
+        err instanceof Error ? err.message : 'Please try again.',
+      );
+    }
+  }, [report, showToast]);
 
   const closePdfPreview = () => {
     setPdfPreview((prev) => {
@@ -411,6 +477,7 @@ export default function App() {
       setActiveBidId(customReport.bid_id);
       setReport(customReport);
       setIsUploadOpen(false);
+      setActiveView('audits');
       await refreshAuditHistory();
       showToast(
         'success',
@@ -423,32 +490,37 @@ export default function App() {
   };
 
   const handleCompileBidPack = async () => {
-    if (!report) return;
+    const targetBidId = report?.bid_id ?? activeBidId;
+    if (!targetBidId) return;
     setIsCompiling(true);
     try {
-      const blob = await compileBidPackBlob({
-        bid_id: report.bid_id,
-        tender_title: report.tender_title,
-        buyer: report.buyer,
+      const { blob } = await compileBidPackBlob({
+        bid_id: targetBidId,
+        tender_title: report?.tender_title ?? '',
+        buyer: report?.buyer ?? '',
         include_affidavit: includeAffidavit,
         include_msme_exemption: includeMsmeExemption,
       });
 
+      const downloadFilename = `Bid_Pack_${targetBidId.replaceAll('/', '-')}.pdf`;
       const downloadUrl = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = downloadUrl;
-      anchor.download = 'Submission_Bid_Pack.pdf';
+      anchor.download = downloadFilename;
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
-      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 4000);
+      URL.revokeObjectURL(downloadUrl);
 
-      const docCount =
-        5 + (includeAffidavit ? 1 : 0) + (includeMsmeExemption ? 1 : 0);
+      const includedParts: string[] = ['Cover Page & Index'];
+      if (includeAffidavit) includedParts.push('Non-Blacklisting Affidavit');
+      if (includeMsmeExemption) includedParts.push('MSME EMD Exemption');
+      includedParts.push('4 Vault PDFs');
+
       showToast(
         'success',
-        'Submission_Bid_Pack.pdf Compiled',
-        `Merged Cover Page, TOC, ${docCount - 1} declarations & Vault certificates ready for GeM upload.`,
+        `${downloadFilename} Compiled`,
+        `Includes ${includedParts.join(' + ')} — ready for GeM upload.`,
       );
     } catch (err) {
       showToast(
@@ -473,106 +545,82 @@ export default function App() {
     <div id="top" className="min-h-screen bg-[#F3F0E6] text-[#2B2B2B] flex flex-col">
       <TopBar
         vault={vault}
+        activeView={activeView}
         activeSimulatorCount={activeSimulatorCount}
-        activeLeftTab={leftTab}
-        onSelectLeftTab={setLeftTab}
+        onSelectView={setActiveView}
+        onOpenUpload={() => setIsUploadOpen(true)}
         onOpenVault={() => setIsVaultOpen(true)}
       />
 
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
-      {/* Main Split Workspace (60% Left Radar / Audit History | 40% Right Compliance Audit) */}
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-36 lg:pb-24">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          <div className="lg:col-span-7 min-w-0">
-            {/* Segmented Tab Control: Live Bid Radar | Audit History */}
-            <div
-              role="tablist"
-              aria-label="Tender workspace views"
-              className="mb-5 inline-flex items-center p-1 bg-[#E7E3D7] border border-[#D1D1D1] rounded-md"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={leftTab === 'radar'}
-                onClick={() => setLeftTab('radar')}
-                className={`px-4 py-1.5 text-xs sm:text-sm font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
-                  leftTab === 'radar'
-                    ? 'bg-[#FFFFFF] text-[#2B2B2B] shadow-xs'
-                    : 'text-[#5C5952] hover:text-[#2B2B2B]'
-                }`}
-              >
-                Live Bid Radar ({bids.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={leftTab === 'history'}
-                onClick={() => setLeftTab('history')}
-                className={`px-4 py-1.5 text-xs sm:text-sm font-semibold rounded transition-colors whitespace-nowrap shrink-0 ${
-                  leftTab === 'history'
-                    ? 'bg-[#FFFFFF] text-[#2B2B2B] shadow-xs'
-                    : 'text-[#5C5952] hover:text-[#2B2B2B]'
-                }`}
-              >
-                Audit History ({auditHistory.length})
-              </button>
+      {/* Main Workspace driven cleanly by Top Bar Navigation */}
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16">
+        {activeView === 'radar' && (
+          <BidRadar
+            bids={bids}
+            activeBidId={activeBidId}
+            auditingBidId={auditingBidId}
+            isScanning={isScanning}
+            onScanBids={handleScanBids}
+            onAuditBid={handleAuditFromRadar}
+          />
+        )}
+
+        {activeView === 'audits' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+            <div className="lg:col-span-7 xl:col-span-8 min-w-0">
+              <ComplianceAudit
+                report={report}
+                vault={vault}
+                isLoading={isAuditing}
+                error={auditError}
+                includeAffidavit={includeAffidavit}
+                includeMsmeExemption={includeMsmeExemption}
+                isCompiling={isCompiling}
+                onToggleAffidavit={setIncludeAffidavit}
+                onToggleMsmeExemption={setIncludeMsmeExemption}
+                onPreviewDeclaration={handlePreviewDeclaration}
+                onInspectVaultDoc={handleInspectVaultDoc}
+                onCompileBidPack={handleCompileBidPack}
+                onDraftOemEmail={handleDraftOemEmail}
+                onDraftPreBidQuery={handleDraftPreBidQuery}
+                onOpenVault={() => setIsVaultOpen(true)}
+                onGoToRadar={() => setActiveView('radar')}
+              />
             </div>
 
-            {leftTab === 'radar' ? (
-              <BidRadar
-                bids={bids}
-                activeBidId={activeBidId}
-                auditingBidId={auditingBidId}
-                isScanning={isScanning}
-                onScanBids={handleScanBids}
-                onAuditBid={(bidId) => runBidAudit(bidId, simulator)}
-              />
-            ) : (
+            <div className="lg:col-span-5 xl:col-span-4 min-w-0">
               <AuditHistory
                 history={auditHistory}
                 activeHistoryId={activeHistoryId}
                 onSelectEntry={handleSelectHistoryEntry}
                 onDeleteEntry={handleDeleteHistoryEntry}
                 onClearHistory={handleClearHistory}
-                onGoToRadar={() => setLeftTab('radar')}
+                onGoToRadar={() => setActiveView('radar')}
               />
-            )}
+            </div>
           </div>
+        )}
 
-          <div className="lg:col-span-5 min-w-0">
-            <ComplianceAudit
-              report={report}
-              isLoading={isAuditing}
-              error={auditError}
-              includeAffidavit={includeAffidavit}
-              includeMsmeExemption={includeMsmeExemption}
-              onPreviewDeclaration={handlePreviewDeclaration}
-              onOpenOemEmail={(draft) => setOemEmailDraft(draft)}
-              onOpenVault={() => setIsVaultOpen(true)}
-            />
-          </div>
-        </div>
+        {activeView === 'about' && (
+          <ImpactMetricsView
+            history={auditHistory}
+            activeReport={report}
+            onGoToRadar={() => setActiveView('radar')}
+            onGoToAudits={() => setActiveView('audits')}
+          />
+        )}
       </main>
 
-      <BottomActionBar
-        activeBidId={report?.bid_id ?? activeBidId}
-        includeAffidavit={includeAffidavit}
-        includeMsmeExemption={includeMsmeExemption}
-        isCompiling={isCompiling}
-        onToggleAffidavit={setIncludeAffidavit}
-        onToggleMsmeExemption={setIncludeMsmeExemption}
-        onOpenUploadModal={() => setIsUploadOpen(true)}
-        onCompileBidPack={handleCompileBidPack}
-      />
-
-      {/* MSME Vault & Simulator Drawer */}
+      {/* MSME Vault & Simulator Right Sheet Drawer */}
       <SidebarVault
         isOpen={isVaultOpen}
         vault={vault}
         simulator={simulator}
         oemContacts={oemContacts}
         onClose={() => setIsVaultOpen(false)}
+        onOpenAbout={() => setIsAboutOpen(true)}
         onChangeSimulator={handleSimulatorChange}
         onResetSimulator={handleResetSimulator}
         onInspectVaultDoc={handleInspectVaultDoc}
@@ -581,6 +629,17 @@ export default function App() {
       />
 
       {/* Modals */}
+      <AboutModal isOpen={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
+
+      <PreBidQueryModal
+        draft={preBidQueryDraft}
+        isLoading={isDraftingPreBid}
+        onClose={() => {
+          setIsDraftingPreBid(false);
+          setPreBidQueryDraft(null);
+        }}
+      />
+
       <PdfPreviewModal
         isOpen={pdfPreview.isOpen}
         title={pdfPreview.title}

@@ -1,40 +1,48 @@
-import { ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { ShieldCheck, Upload } from 'lucide-react';
 import { useState } from 'react';
-import type { VaultData } from '../types/tender';
+import type { NavView, VaultData } from '../types/tender';
 
 const DIRECTOR_AVATAR_URL = '/src/assets/images/avatar_msme_director_1796709348740.jpg';
 
 interface TopBarProps {
   vault: VaultData | null;
+  activeView: NavView;
   activeSimulatorCount: number;
-  activeLeftTab: 'radar' | 'history';
-  onSelectLeftTab: (tab: 'radar' | 'history') => void;
+  onSelectView: (view: NavView) => void;
+  onOpenUpload: () => void;
   onOpenVault: () => void;
 }
 
+const NAV_ITEMS: Array<{ id: NavView; label: string }> = [
+  { id: 'radar', label: 'Live Bid Radar' },
+  { id: 'audits', label: 'Audits' },
+  { id: 'about', label: 'About' },
+];
+
 export function TopBar({
   vault,
+  activeView,
   activeSimulatorCount,
-  activeLeftTab,
-  onSelectLeftTab,
+  onSelectView,
+  onOpenUpload,
   onOpenVault,
 }: TopBarProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
-    <header className="sticky top-0 z-30 bg-[#FFFFFF] border-b border-[#D1D1D1]">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Clean single-line brand lockup */}
+    <header className="sticky top-0 z-30 bg-[#F3F0E6]/95 backdrop-blur-xs border-b border-[#D8D2C5] text-[#2B2B2B]">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
+        {/* Left: Shield icon + TenderGuard AI logo text */}
         <a
           href="#top"
           onClick={(e) => {
             e.preventDefault();
-            onSelectLeftTab('radar');
+            onSelectView('radar');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           className="flex items-center gap-2.5 text-[#2B2B2B] whitespace-nowrap shrink-0"
         >
-          <span className="w-8 h-8 rounded-md bg-[#3B7A57] text-white flex items-center justify-center shrink-0">
+          <span className="w-8 h-8 rounded-md bg-[#2B2B2B] text-[#F3F0E6] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-4.5 h-4.5" strokeWidth={2.2} aria-hidden="true" />
           </span>
           <span className="font-display text-lg font-bold tracking-tight text-[#2B2B2B]">
@@ -42,92 +50,111 @@ export function TopBar({
           </span>
         </a>
 
-        {/* Zone 2: 4 clean single-line navigation links */}
+        {/* Center: Clickable Text Links (NO pill buttons) */}
         <nav
-          aria-label="Workspace overview"
-          className="hidden md:flex items-center gap-6 text-sm text-[#5C5952]"
+          aria-label="Primary workspace navigation"
+          className="hidden md:flex items-center gap-7 text-sm"
         >
-          <button
-            type="button"
-            onClick={() => onSelectLeftTab('radar')}
-            className={`transition-colors whitespace-nowrap shrink-0 ${
-              activeLeftTab === 'radar'
-                ? 'font-semibold text-[#2B2B2B] underline decoration-[#3B7A57] decoration-2 underline-offset-6'
-                : 'hover:text-[#2B2B2B]'
-            }`}
-          >
-            Live Bid Radar
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectLeftTab('history')}
-            className={`transition-colors whitespace-nowrap shrink-0 ${
-              activeLeftTab === 'history'
-                ? 'font-semibold text-[#2B2B2B] underline decoration-[#3B7A57] decoration-2 underline-offset-6'
-                : 'hover:text-[#2B2B2B]'
-            }`}
-          >
-            Audit History
-          </button>
-          <a
-            href="#compliance-audit"
-            className="hover:text-[#2B2B2B] transition-colors whitespace-nowrap shrink-0"
-          >
-            Compliance Audit
-          </a>
-          <button
-            type="button"
-            onClick={onOpenVault}
-            className="hover:text-[#2B2B2B] transition-colors whitespace-nowrap shrink-0"
-          >
-            MSME Vault
-          </button>
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onSelectView(item.id)}
+                className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+                  isActive
+                    ? 'font-semibold text-[#2B2B2B] underline decoration-[#2B2B2B] decoration-2 underline-offset-8'
+                    : 'font-medium text-[#6E6A63] hover:text-[#2B2B2B]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </nav>
 
-        {/* Zone 3: Verified Profile Avatar with thick 2px Pine Green (#3B7A57) border */}
-        <div className="flex items-center shrink-0">
+        {/* Right: Subtle Upload PDF trigger + Verified Profile Avatar with green border & hover tooltip */}
+        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
           <button
             type="button"
-            onClick={onOpenVault}
-            aria-label="Open MSME Vault and Simulator Drawer"
-            className="group flex items-center gap-3 py-1.5 pl-3 pr-1.5 rounded-lg border border-transparent hover:border-[#D1D1D1] hover:bg-[#F3F0E6]/60 transition-colors whitespace-nowrap shrink-0"
+            onClick={onOpenUpload}
+            aria-label="Upload Tender PDF"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs sm:text-sm font-medium text-[#5C5952] hover:text-[#2B2B2B] transition-colors whitespace-nowrap shrink-0"
           >
-            <div className="hidden sm:flex flex-col items-end leading-tight">
-              <span className="text-xs font-semibold text-[#2B2B2B]">
-                {vault?.company_name ?? 'Suryodaya Solar & Electricals'}
-              </span>
-              <span className="text-[11px] font-mono tabular-nums text-[#3B7A57]">
-                {activeSimulatorCount > 0
-                  ? `Vault · ${activeSimulatorCount} Sim Active`
-                  : 'Verified MSME Vault'}
-              </span>
-            </div>
-            <div className="relative shrink-0">
+            <Upload className="w-4 h-4 text-[#2B2B2B]" aria-hidden="true" />
+            <span>Upload PDF</span>
+          </button>
+
+          <div className="relative group">
+            <button
+              type="button"
+              onClick={onOpenVault}
+              title="Suryodaya Solar (Verified)"
+              aria-label="Suryodaya Solar (Verified) — Open MSME Vault Drawer"
+              className="relative flex items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3F0E6]"
+            >
               {!imgFailed ? (
                 <img
                   src={DIRECTOR_AVATAR_URL}
-                  alt="Verified MSME Director Profile"
+                  alt="Suryodaya Solar (Verified)"
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
-                  className="w-10 h-10 rounded-full object-cover border-2 border-[#3B7A57] bg-[#F3F0E6]"
+                  className="w-9 h-9 rounded-full object-cover border-2 border-[#3B7A57] bg-[#FFFFFF]"
                 />
               ) : (
-                <div
-                  aria-hidden="true"
-                  className="w-10 h-10 rounded-full border-2 border-[#3B7A57] bg-[#F3F0E6] text-[#3B7A57] font-display font-bold text-sm flex items-center justify-center"
-                >
+                <span className="w-9 h-9 rounded-full border-2 border-[#3B7A57] bg-[#FFFFFF] text-[#2B2B2B] font-mono font-bold text-xs flex items-center justify-center">
                   SS
-                </div>
+                </span>
               )}
-              <span className="sr-only">Verified profile</span>
+              {activeSimulatorCount > 0 && (
+                <span
+                  aria-label={`${activeSimulatorCount} simulator overrides active`}
+                  className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#E53A3B] text-white font-mono text-[9px] font-bold flex items-center justify-center"
+                >
+                  {activeSimulatorCount}
+                </span>
+              )}
+            </button>
+
+            {/* Hover Tooltip */}
+            <div
+              role="tooltip"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 top-full mt-2 px-2.5 py-1 rounded bg-[#2B2B2B] text-[#F3F0E6] text-xs font-medium whitespace-nowrap shadow-md z-40"
+            >
+              {vault ? 'Suryodaya Solar (Verified)' : 'Suryodaya Solar (Verified)'}
             </div>
-            <SlidersHorizontal
-              className="w-4 h-4 text-[#5C5952] group-hover:text-[#2B2B2B] sm:hidden"
-              aria-hidden="true"
-            />
-          </button>
+          </div>
         </div>
       </div>
+
+      {/* Compact Mobile Navigation Row (< md) */}
+      <nav
+        aria-label="Mobile workspace navigation"
+        className="md:hidden border-t border-[#D8D2C5] px-4 overflow-x-auto"
+      >
+        <div className="flex items-center justify-between gap-4 py-2 text-xs">
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onSelectView(item.id)}
+                className={`py-0.5 whitespace-nowrap shrink-0 transition-colors ${
+                  isActive
+                    ? 'font-semibold text-[#2B2B2B] underline decoration-[#2B2B2B] decoration-2 underline-offset-4'
+                    : 'font-medium text-[#6E6A63]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </header>
   );
 }

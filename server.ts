@@ -3,9 +3,15 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import fs from 'fs';
 import multer from 'multer';
 import path from 'path';
+import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
 import type { DeclarationType, SimulatorParams } from './src/types/tender';
-import { evaluateCompliance } from './server/complianceEngine';
+import {
+  buildOemEmailDraft,
+  buildPreBidQueryLetter,
+  evaluateCompliance,
+  matchOemContactForTender,
+} from './server/complianceEngine';
 import {
   ALLOWED_VAULT_FILENAMES,
   SAMPLE_TENDERS,
@@ -73,6 +79,16 @@ function sanitizeBidId(raw: unknown): string {
   return cleaned || 'GEM/2026/B/5482910';
 }
 
+function sanitizeBidIdForFilename(bidId: string): string {
+  const slug = bidId
+    .replaceAll('/', '-')
+    .replace(/[^A-Za-z0-9_-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return slug || 'Tender';
+}
+
 function isPdfBuffer(buffer: Buffer): boolean {
   if (!buffer || buffer.length < 5) return false;
   return buffer.subarray(0, 5).toString('ascii') === '%PDF-';
@@ -89,6 +105,7 @@ export async function createApp() {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
     if (_req.method === 'OPTIONS') {
       res.status(204).end();
       return;
@@ -156,6 +173,7 @@ export async function createApp() {
         buyer: sampleTender.summary.buyer,
         isCustomUpload: false,
         oemContacts: getOemContacts(),
+        deadlineDays: sampleTender.summary.closes_in_days,
       });
 
       const historyEntry = recordAuditHistory(report, simulator);
@@ -299,19 +317,111 @@ export async function createApp() {
         includeAffidavit,
         includeMsmeExemption,
         vault: VAULT_DATA,
+        generatedAt: new Date(),
       });
+
+      const safeBidSlug = sanitizeBidIdForFilename(bidId);
+      const dynamicFilename = `Bid_Pack_${safeBidSlug}.pdf`;
+      const pdfBuffer = Buffer.from(compiledPdf);
 
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader(
         'Content-Disposition',
-        'attachment; filename="Submission_Bid_Pack.pdf"',
+        `attachment; filename="${dynamicFilename}"`,
       );
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+      res.setHeader('Content-Length', String(pdfBuffer.length));
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.send(Buffer.from(compiledPdf));
+
+      Readable.from([pdfBuffer]).pipe(res);
     } catch (error) {
       console.error('Generate bid pack error:', error);
-      res.status(500).json({ error: 'Failed to compile Submission_Bid_Pack.pdf.' });
+      res.status(500).json({ error: 'Failed to compile Bid Pack PDF.' });
     }
+  });
+
+  // 7b. POST /api/generate-prebid-query — Local deterministic Pre-Bid Clarification Letter ("Lawyer" Feature)
+  app.post('/api/generate-prebid-query', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const bidId = sanitizeBidId(body.bid_id);
+    const sampleTender = getSampleTenderById(bidId);
+
+    const tenderTitle =
+      typeof body.tender_title === 'string' && body.tender_title.trim()
+        ? body.tender_title.trim().slice(0, 200)
+        : sampleTender?.summary.title || 'Government e-Marketplace Tender Submission';
+    const clauseTitle =
+      typeof body.clause_title === 'string' && body.clause_title.trim()
+        ? body.clause_title.trim().slice(0, 140)
+        : 'Technical Eligibility Requirement';
+    const requiredValue =
+      typeof body.required_value === 'string' && body.required_value.trim()
+        ? body.required_value.trim().slice(0, 200)
+        : 'As specified in tender clause';
+    const currentVaultValue =
+      typeof body.current_vault_value === 'string' && body.current_vault_value.trim()
+        ? body.current_vault_value.trim().slice(0, 200)
+        : `Verified MSME standing (${VAULT_DATA.company_name})`;
+    const citation =
+      typeof body.citation === 'string' && body.citation.trim()
+        ? body.citation.trim().slice(0, 220)
+        : 'Tender Eligibility Section';
+
+    const draft = buildPreBidQueryLetter(VAULT_DATA, {
+      bid_id: bidId,
+      tender_title: tenderTitle,
+      clause_title: clauseTitle,
+      required_value: requiredValue,
+      current_vault_value: currentVaultValue,
+      citation,
+    });
+
+    res.json({
+      subject: draft.subject,
+      letter_text: draft.letter_text,
+      bid_id: draft.bid_id,
+      clause_title: draft.clause_title,
+      citation: draft.citation,
+    });
+  });
+
+  // 7c. POST /api/generate-oem-email — Auto-Draft OEM MAF Request Email (strictly in RAM)
+  app.post('/api/generate-oem-email', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const bidId = sanitizeBidId(body.bid_id);
+    const sampleTender = getSampleTenderById(bidId);
+
+    const tenderTitle =
+      typeof body.tender_title === 'string' && body.tender_title.trim()
+        ? body.tender_title.trim().slice(0, 200)
+        : sampleTender?.summary.title || 'Government e-Marketplace Solar Tender';
+    const rawDeadline = Number(body.deadline_days);
+    const deadlineDays =
+      Number.isFinite(rawDeadline) && rawDeadline > 0
+        ? Math.min(365, Math.round(rawDeadline))
+        : sampleTender?.summary.closes_in_days ?? 7;
+
+    const contacts = getOemContacts();
+    const matched = matchOemContactForTender(tenderTitle, tenderTitle, contacts);
+    const oemNameOverride =
+      typeof body.oem_name === 'string' && body.oem_name.trim()
+        ? body.oem_name.trim().slice(0, 120)
+        : undefined;
+
+    const draft = buildOemEmailDraft(VAULT_DATA, bidId, tenderTitle, matched, {
+      deadlineDays,
+      oemNameOverride,
+    });
+
+    res.json({
+      subject: draft.subject,
+      email_body: draft.body,
+      to: draft.to,
+      matched_contact_id: draft.matched_contact_id ?? null,
+      matched_contact_name: draft.matched_contact_name ?? null,
+    });
   });
 
   // 8. In-Memory Audit History Endpoints

@@ -56,6 +56,20 @@ function sanitizePdfText(value: string): string {
   return value.replace(/₹/g, 'Rs. ').replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ');
 }
 
+function formatCompilationTimestamp(date: Date): string {
+  const formatted = date.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Kolkata',
+  });
+  return `${formatted} IST`;
+}
+
 async function buildVaultCertificatePdf(
   title: string,
   subtitle: string,
@@ -307,6 +321,7 @@ export async function generateDeclarationPdf(
   tenderTitle: string,
   docType: DeclarationType,
   vault: VaultData = VAULT_DATA,
+  generatedAt: Date = new Date(),
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([595.28, 841.89]);
@@ -314,11 +329,13 @@ export async function generateDeclarationPdf(
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontMono = await pdfDoc.embedFont(StandardFonts.Courier);
 
-  const today = new Date().toLocaleDateString('en-IN', {
+  const today = generatedAt.toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'long',
     year: 'numeric',
+    timeZone: 'Asia/Kolkata',
   });
+  const timestamp = formatCompilationTimestamp(generatedAt);
 
   // Letterhead header
   page.drawRectangle({
@@ -369,17 +386,24 @@ export async function generateDeclarationPdf(
 
   page.drawText(`Date: ${today}`, {
     x: 420,
-    y: 706,
+    y: 710,
     size: 9.5,
     font: fontRegular,
     color: MUTED,
   });
   page.drawText(`Ref Bid ID: ${sanitizePdfText(bidId)}`, {
     x: 48,
-    y: 706,
+    y: 710,
     size: 9.5,
     font: fontMono,
     color: SUMI,
+  });
+  page.drawText(`Generated: ${sanitizePdfText(timestamp)}`, {
+    x: 48,
+    y: 694,
+    size: 8.5,
+    font: fontMono,
+    color: MUTED,
   });
 
   page.drawText(heading, {
@@ -464,6 +488,17 @@ export async function generateDeclarationPdf(
     color: MATSU,
   });
 
+  page.drawText(
+    sanitizePdfText(`TenderGuard AI In-Memory Declaration | Bid: ${bidId} | Compiled: ${timestamp}`),
+    {
+      x: 48,
+      y: 52,
+      size: 8,
+      font: fontMono,
+      color: MUTED,
+    },
+  );
+
   return pdfDoc.save();
 }
 
@@ -474,11 +509,19 @@ export async function generateCompiledBidPack(options: {
   includeAffidavit: boolean;
   includeMsmeExemption: boolean;
   vault?: VaultData;
+  generatedAt?: Date;
 }): Promise<Uint8Array> {
   await ensureSamplePdfsGenerated();
   const vault = options.vault ?? VAULT_DATA;
+  const generatedAt = options.generatedAt ?? new Date();
+  const timestamp = formatCompilationTimestamp(generatedAt);
 
   const mergedPdf = await PDFDocument.create();
+  mergedPdf.setTitle(sanitizePdfText(`Bid Pack - ${options.bidId}`));
+  mergedPdf.setSubject(sanitizePdfText(options.tenderTitle));
+  mergedPdf.setCreator('TenderGuard AI');
+  mergedPdf.setCreationDate(generatedAt);
+  mergedPdf.setModificationDate(generatedAt);
   const fontBold = await mergedPdf.embedFont(StandardFonts.HelveticaBold);
   const fontRegular = await mergedPdf.embedFont(StandardFonts.Helvetica);
   const fontMono = await mergedPdf.embedFont(StandardFonts.Courier);
@@ -565,6 +608,13 @@ export async function generateCompiledBidPack(options: {
     size: 10,
     font: fontRegular,
     color: SUMI,
+  });
+  coverPage.drawText(`Compiled Timestamp: ${sanitizePdfText(timestamp)}`, {
+    x: 56,
+    y: 550,
+    size: 9,
+    font: fontMono,
+    color: MATSU,
   });
 
   // Table of Contents
@@ -657,6 +707,7 @@ export async function generateCompiledBidPack(options: {
       options.tenderTitle,
       'affidavit',
       vault,
+      generatedAt,
     );
     await appendPdfBytes(affidavitBytes);
   }
@@ -667,6 +718,7 @@ export async function generateCompiledBidPack(options: {
       options.tenderTitle,
       'msme_exemption',
       vault,
+      generatedAt,
     );
     await appendPdfBytes(exemptionBytes);
   }

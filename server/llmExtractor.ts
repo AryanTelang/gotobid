@@ -83,6 +83,25 @@ function mergeWithFallback(
         ? partial.min_turnover_cr
         : fallback.min_turnover_cr,
     turnover_citation: validCitation(partial.turnover_citation, fallback.turnover_citation),
+    emd_amount:
+      typeof partial.emd_amount === 'number' &&
+      Number.isFinite(partial.emd_amount) &&
+      partial.emd_amount > 0
+        ? Math.round(partial.emd_amount)
+        : fallback.emd_amount,
+    past_experience_years:
+      typeof partial.past_experience_years === 'number' &&
+      Number.isFinite(partial.past_experience_years) &&
+      partial.past_experience_years > 0
+        ? Math.round(partial.past_experience_years)
+        : fallback.past_experience_years,
+    bid_validity_days:
+      typeof partial.bid_validity_days === 'number' &&
+      Number.isFinite(partial.bid_validity_days) &&
+      partial.bid_validity_days >= 15
+        ? Math.round(partial.bid_validity_days)
+        : fallback.bid_validity_days,
+    validity_citation: validCitation(partial.validity_citation, fallback.validity_citation),
     requires_bis:
       typeof partial.requires_bis === 'boolean' ? partial.requires_bis : fallback.requires_bis,
     bis_citation: validCitation(partial.bis_citation, fallback.bis_citation),
@@ -148,6 +167,10 @@ async function extractWithGemini(
             buyer: { type: Type.STRING },
             min_turnover_cr: { type: Type.NUMBER },
             turnover_citation: citationSchema,
+            emd_amount: { type: Type.INTEGER },
+            past_experience_years: { type: Type.INTEGER },
+            bid_validity_days: { type: Type.INTEGER },
+            validity_citation: citationSchema,
             requires_bis: { type: Type.BOOLEAN },
             bis_citation: citationSchema,
             requires_maf: { type: Type.BOOLEAN },

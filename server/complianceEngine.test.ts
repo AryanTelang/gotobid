@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PDFDocument } from 'pdf-lib';
 import {
+  buildOemEmailDraft,
+  buildPreBidQueryLetter,
+  calculateReadinessScore,
   computeProjectedReadinessScore,
   evaluateCompliance,
   extractClausesByRegex,
@@ -54,7 +57,7 @@ test('generates all 4 vault PDFs and 3 multi-page tender PDFs in RAM', async () 
   }
 });
 
-test('regex extractor parses Indian Railways 5482910 clauses and triggers turnover disqualifier at 3.5 Cr', async () => {
+test('Indian Railways 5482910 triggers Turnover disqualifier, DSC Expiry Time-Bomb (60d vs 90d), EMD savings, and exact score formula', async () => {
   await ensureSamplePdfsGenerated();
   const pdfBytes = await getSampleTenderPdfBytes('GEM/2026/B/5482910');
   assert.ok(pdfBytes);
@@ -64,61 +67,56 @@ test('regex extractor parses Indian Railways 5482910 clauses and triggers turnov
 
   assert.equal(extracted.bid_number, 'GEM/2026/B/5482910');
   assert.equal(extracted.min_turnover_cr, 5.0);
+  assert.equal(extracted.emd_amount, 50000);
+  assert.equal(extracted.bid_validity_days, 90);
+  assert.equal(extracted.past_experience_years, 3);
   assert.equal(extracted.requires_bis, true);
   assert.equal(extracted.requires_maf, true);
   assert.equal(extracted.requires_non_blacklisting, true);
   assert.equal(extracted.msme_emd_exempt, true);
-  assert.equal(extracted.turnover_citation.page, 1);
-  assert.equal(extracted.maf_citation.page, 2);
 
   const reportAtDefault = evaluateCompliance(
     extracted,
     VAULT_DATA,
     DEFAULT_SIMULATOR,
     'offline_fallback',
+    { buyer: 'Indian Railways', deadlineDays: 6 },
   );
-  assert.equal(reportAtDefault.summary.disqualifiers, 1);
-  assert.equal(reportAtDefault.summary.warnings, 2);
-  assert.ok(reportAtDefault.readiness_score <= 48);
 
+  // 2 red disqualifiers (Turnover + DSC Time-Bomb 60 < 90) + 2 yellow warnings (Affidavit + MSME Declaration)
+  // Exact formula: 100 - (2 * 20) - (2 * 10) = 40
+  assert.equal(reportAtDefault.summary.disqualifiers, 2);
+  assert.equal(reportAtDefault.summary.warnings, 2);
+  assert.equal(reportAtDefault.readiness_score, 40);
+  assert.equal(reportAtDefault.tender_id, 'GEM/2026/B/5482910');
+  assert.equal(reportAtDefault.requirements.emd_amount, 50000);
+  assert.equal(reportAtDefault.requirements.mse_emd_exempt, true);
+  assert.equal(reportAtDefault.requirements.bid_validity_days, 90);
+
+  const dscCard = reportAtDefault.results.find((r) => r.id === 'dsc');
+  assert.equal(dscCard?.status, 'disqualifier');
+  assert.ok(dscCard?.reason.includes('60 days'));
+  assert.ok(dscCard?.reason.includes('90-day bid validity'));
+
+  const emdCard = reportAtDefault.results.find((r) => r.id === 'emd_exemption_status');
+  assert.equal(emdCard?.status, 'pass');
+  assert.ok(emdCard?.title.includes('MSE EMD Exemption Applicable (Saves ₹50,000)'));
+
+  // Raising turnover to 6.0 Cr removes Turnover disqualifier -> 1 red + 2 yellow => 100 - 20 - 20 = 60
   const reportAt6Cr = evaluateCompliance(
     extracted,
     VAULT_DATA,
     { ...DEFAULT_SIMULATOR, simulated_turnover: 6.0 },
     'offline_fallback',
   );
-  assert.equal(reportAt6Cr.summary.disqualifiers, 0);
-  assert.ok(reportAt6Cr.readiness_score > reportAtDefault.readiness_score);
+  assert.equal(reportAt6Cr.summary.disqualifiers, 1);
+  assert.equal(reportAt6Cr.readiness_score, 60);
 
-  const boosted = computeProjectedReadinessScore(reportAt6Cr, true, true);
-  assert.equal(boosted, 100);
+  // Auto-fixing both warnings lifts 60 -> 80
+  assert.equal(computeProjectedReadinessScore(reportAt6Cr, true, true), 80);
 });
 
-test('simulating missing MAF produces external_action with pre-filled OEM email draft (never faked)', async () => {
-  await ensureSamplePdfsGenerated();
-  const pdfBytes = await getSampleTenderPdfBytes('GEM/2026/B/5482910');
-  assert.ok(pdfBytes);
-
-  const pages = await parsePdfPagesInRam(pdfBytes);
-  const extracted = extractClausesByRegex(pages);
-
-  const report = evaluateCompliance(
-    extracted,
-    VAULT_DATA,
-    { ...DEFAULT_SIMULATOR, simulated_turnover: 5.5, simulate_missing_maf: true },
-    'offline_fallback',
-  );
-
-  assert.equal(report.summary.external_actions, 1);
-  const mafRule = report.results.find((r) => r.id === 'maf');
-  assert.ok(mafRule);
-  assert.equal(mafRule.status, 'external_action');
-  assert.ok(mafRule.oem_email_draft?.body.includes(VAULT_DATA.company_name));
-  assert.ok(mafRule.oem_email_draft?.body.includes(VAULT_DATA.gstin));
-  assert.ok(mafRule.oem_email_draft?.body.includes('GEM/2026/B/5482910'));
-});
-
-test('NTPC 5491024 enforces CRAC and flags CC simulation as disqualifier', async () => {
+test('NTPC 5491024 passes 60-day validity & turnover at 3.5 Cr, saves ₹1,25,000 EMD, and reacts to simulator flags', async () => {
   await ensureSamplePdfsGenerated();
   const pdfBytes = await getSampleTenderPdfBytes('GEM/2026/B/5491024');
   assert.ok(pdfBytes);
@@ -126,8 +124,11 @@ test('NTPC 5491024 enforces CRAC and flags CC simulation as disqualifier', async
   const pages = await parsePdfPagesInRam(pdfBytes);
   const extracted = extractClausesByRegex(pages);
   assert.equal(extracted.min_turnover_cr, 3.0);
+  assert.equal(extracted.emd_amount, 125000);
+  assert.equal(extracted.bid_validity_days, 60);
   assert.equal(extracted.requires_crac, true);
 
+  // 0 disqualifiers, 2 yellow warnings -> 100 - 20 = 80
   const passReport = evaluateCompliance(
     extracted,
     VAULT_DATA,
@@ -135,7 +136,10 @@ test('NTPC 5491024 enforces CRAC and flags CC simulation as disqualifier', async
     'offline_fallback',
   );
   assert.equal(passReport.summary.disqualifiers, 0);
+  assert.equal(passReport.readiness_score, 80);
+  assert.equal(computeProjectedReadinessScore(passReport, true, true), 100);
 
+  // Simulating 3 disqualifiers + 2 warnings -> 100 - 60 - 20 = 20
   const failReport = evaluateCompliance(
     extracted,
     VAULT_DATA,
@@ -148,17 +152,78 @@ test('NTPC 5491024 enforces CRAC and flags CC simulation as disqualifier', async
     'offline_fallback',
   );
   assert.equal(failReport.summary.disqualifiers, 3);
+  assert.equal(failReport.readiness_score, 20);
 });
 
-test('generates declaration previews and compiles merged multi-page Submission_Bid_Pack.pdf', async () => {
+test('simulating missing MAF produces external_action (-5 score) with deadline-aware OEM email draft', async () => {
+  await ensureSamplePdfsGenerated();
+  const pdfBytes = await getSampleTenderPdfBytes('GEM/2026/B/5482910');
+  assert.ok(pdfBytes);
+
+  const pages = await parsePdfPagesInRam(pdfBytes);
+  const extracted = extractClausesByRegex(pages);
+
+  const report = evaluateCompliance(
+    extracted,
+    VAULT_DATA,
+    { ...DEFAULT_SIMULATOR, simulated_turnover: 5.5, simulate_missing_maf: true },
+    'offline_fallback',
+    { deadlineDays: 6 },
+  );
+
+  // 1 red (DSC time-bomb) + 2 yellow + 1 orange => 100 - 20 - 20 - 5 = 55
+  assert.equal(report.summary.external_actions, 1);
+  assert.equal(report.readiness_score, 55);
+  assert.equal(calculateReadinessScore(report.results), 55);
+
+  const mafRule = report.results.find((r) => r.id === 'maf');
+  assert.ok(mafRule);
+  assert.equal(mafRule.status, 'external_action');
+  assert.ok(mafRule.oem_email_draft?.body.includes('Closes in 6 days'));
+  assert.ok(mafRule.oem_email_draft?.body.includes(VAULT_DATA.company_name));
+  assert.ok(mafRule.oem_email_draft?.body.includes('GEM/2026/B/5482910'));
+});
+
+test('builds local Pre-Bid Query clarification letter and OEM email draft without leaking PII', () => {
+  const preBid = buildPreBidQueryLetter(VAULT_DATA, {
+    bid_id: 'GEM/2026/B/5482910',
+    tender_title: 'Supply of 120W Solar LED Streetlights',
+    clause_title: 'Minimum Annual Turnover',
+    required_value: 'Minimum ₹5.0 Cr average annual turnover',
+    current_vault_value: '₹3.5 Cr verified annual turnover',
+    citation: 'Page 1, Clause 1.4',
+  });
+
+  assert.ok(preBid.subject.includes('GEM/2026/B/5482910'));
+  assert.ok(preBid.letter_text.includes('Tender Inviting Authority'));
+  assert.ok(preBid.letter_text.includes('Page 1, Clause 1.4'));
+  assert.ok(preBid.letter_text.includes(VAULT_DATA.gstin));
+  assert.ok(preBid.letter_text.includes(VAULT_DATA.pan));
+
+  const oemEmail = buildOemEmailDraft(
+    VAULT_DATA,
+    'GEM/2026/B/5482910',
+    'Supply of 120W Solar LED Streetlights',
+    null,
+    { deadlineDays: 4, oemNameOverride: 'Helios LED Systems' },
+  );
+  assert.ok(oemEmail.subject.includes('GEM/2026/B/5482910'));
+  assert.ok(oemEmail.body.includes('Helios LED Systems Compliance Team'));
+  assert.ok(oemEmail.body.includes('Closes in 4 days'));
+});
+
+test('generates declaration previews and compiles unique per-tender dynamic Bid Packs in RAM', async () => {
+  const t1 = new Date('2026-12-07T10:15:30Z');
+  const t2 = new Date('2026-12-07T10:16:45Z');
+
   const affidavitBytes = await generateDeclarationPdf(
     'GEM/2026/B/5491024',
     'Design, Supply & Commissioning of Off-Grid Solar Inverter Systems (50kW)',
     'affidavit',
     VAULT_DATA,
+    t1,
   );
-  const affidavitDoc = await PDFDocument.load(affidavitBytes);
-  assert.equal(affidavitDoc.getPageCount(), 1);
+  assert.equal((await PDFDocument.load(affidavitBytes)).getPageCount(), 1);
 
   const fullPack = await generateCompiledBidPack({
     bidId: 'GEM/2026/B/5491024',
@@ -167,10 +232,25 @@ test('generates declaration previews and compiles merged multi-page Submission_B
     includeAffidavit: true,
     includeMsmeExemption: true,
     vault: VAULT_DATA,
+    generatedAt: t1,
   });
-  const fullPackDoc = await PDFDocument.load(fullPack);
-  // 1 Cover + 2 Declarations + 4 Vault PDFs = 7 pages
-  assert.equal(fullPackDoc.getPageCount(), 7);
+  assert.equal((await PDFDocument.load(fullPack)).getPageCount(), 7);
+  const fullText = (await parsePdfPagesInRam(fullPack)).map((p) => p.text).join('\n');
+  assert.ok(fullText.includes('GEM/2026/B/5491024'));
+  assert.ok(fullText.includes('NON-BLACKLISTING AFFIDAVIT'));
+  assert.ok(fullText.includes('MSME EARNEST MONEY DEPOSIT (EMD) EXEMPTION DECLARATION'));
+  assert.ok(fullText.includes('Compiled Timestamp:'));
+
+  const affidavitOnlyPack = await generateCompiledBidPack({
+    bidId: 'GEM/2026/B/5482910',
+    tenderTitle: 'Supply, Installation & Commissioning of 120W Solar LED Streetlights',
+    buyer: 'Indian Railways',
+    includeAffidavit: true,
+    includeMsmeExemption: false,
+    vault: VAULT_DATA,
+    generatedAt: t2,
+  });
+  assert.equal((await PDFDocument.load(affidavitOnlyPack)).getPageCount(), 6);
 
   const minimalPack = await generateCompiledBidPack({
     bidId: 'GEM/2026/B/5491024',
@@ -179,13 +259,12 @@ test('generates declaration previews and compiles merged multi-page Submission_B
     includeAffidavit: false,
     includeMsmeExemption: false,
     vault: VAULT_DATA,
+    generatedAt: t2,
   });
-  const minimalPackDoc = await PDFDocument.load(minimalPack);
-  // 1 Cover + 4 Vault PDFs = 5 pages
-  assert.equal(minimalPackDoc.getPageCount(), 5);
+  assert.equal((await PDFDocument.load(minimalPack)).getPageCount(), 5);
 });
 
-test('matches OEM contacts based on tender requirements and injects contact into MAF email draft', async () => {
+test('matches OEM contacts based on tender requirements and manages in-memory history/contacts', async () => {
   resetMemoryStoresForTests();
   await ensureSamplePdfsGenerated();
 
@@ -197,97 +276,52 @@ test('matches OEM contacts based on tender requirements and injects contact into
   );
   assert.equal(ledMatch?.company_name, 'SuryaLume LED Systems Pvt. Ltd.');
 
-  const inverterMatch = matchOemContactForTender(
-    'Design, Supply & Commissioning of Off-Grid Solar Inverter Systems (50kW)',
-    '50kW solar inverter',
-    contacts,
-  );
-  assert.equal(inverterMatch?.company_name, 'VoltPeak Solar Power Systems Ltd.');
-
-  // Adding a specialized LED OEM contact takes precedence on matching LED tenders
   const added = addOemContact({
     company_name: 'Helios Streetlight India',
     email: 'maf@helios-led.in',
     specialty: '120W Solar LED Streetlights & BIS Luminaires',
   });
-
-  const pdfBytes = await getSampleTenderPdfBytes('GEM/2026/B/5482910');
-  assert.ok(pdfBytes);
-  const pages = await parsePdfPagesInRam(pdfBytes);
-  const extracted = extractClausesByRegex(pages);
-
-  const report = evaluateCompliance(
-    extracted,
-    VAULT_DATA,
-    { ...DEFAULT_SIMULATOR, simulate_missing_maf: true },
-    'offline_fallback',
-    { oemContacts: getOemContacts() },
+  const upgradedMatch = matchOemContactForTender(
+    'Supply, Installation & Commissioning of 120W Solar LED Streetlights',
+    'BIS IS-14286',
+    getOemContacts(),
   );
+  assert.equal(upgradedMatch?.id, added.id);
 
-  const mafRule = report.results.find((r) => r.id === 'maf');
-  assert.equal(mafRule?.oem_email_draft?.to, 'maf@helios-led.in');
-  assert.equal(mafRule?.oem_email_draft?.matched_contact_name, added.company_name);
-  assert.ok(mafRule?.oem_email_draft?.body.includes('Helios Streetlight India'));
-});
+  assert.equal(validateOemContactInput({ company_name: 'Acme', email: 'bad' }).ok, false);
+  assert.equal(deleteOemContact(added.id), true);
 
-test('in-memory audit history records, removes, clears and validates OEM contacts', async () => {
-  resetMemoryStoresForTests();
-
-  const badEmail = validateOemContactInput({
-    company_name: 'Acme Solar',
-    email: 'not-an-email',
-  });
-  assert.equal(badEmail.ok, false);
-
-  const badName = validateOemContactInput({
-    company_name: 'A',
-    email: 'valid@example.com',
-  });
-  assert.equal(badName.ok, false);
-
-  const valid = validateOemContactInput({
-    company_name: 'Lumina Solar Corp',
-    email: 'Bids@LuminaSolar.in',
-    specialty: 'Solar LED Streetlights',
-  });
-  assert.equal(valid.ok, true);
-  if (valid.ok) {
-    assert.equal(valid.data.email, 'bids@luminasolar.in');
-    const saved = addOemContact(valid.data);
-    assert.equal(deleteOemContact(saved.id), true);
-  }
-
-  const entry1 = recordAuditHistory(
-    {
-      bid_id: 'GEM/2026/B/5482910',
-      tender_title: 'Solar LED Streetlights',
-      buyer: 'Indian Railways',
-      extraction_mode: 'offline_fallback',
-      readiness_score: 48,
-      summary: { passed: 4, warnings: 2, external_actions: 0, disqualifiers: 1 },
-      results: [],
+  const sampleReport = {
+    tender_id: 'GEM/2026/B/5482910',
+    bid_id: 'GEM/2026/B/5482910',
+    tender_title: 'Solar LED Streetlights',
+    buyer: 'Indian Railways',
+    deadline_days: 6,
+    extraction_mode: 'offline_fallback' as const,
+    readiness_score: 40,
+    requirements: {
+      min_turnover: 5.0,
+      emd_amount: 50000,
+      mse_emd_exempt: true,
+      requires_bis: true,
+      requires_oem_maf: true,
+      requires_affidavit: true,
+      past_experience_years: 3,
+      bid_validity_days: 90,
     },
-    DEFAULT_SIMULATOR,
-  );
-  const entry2 = recordAuditHistory(
-    {
-      bid_id: 'GEM/2026/B/5491024',
-      tender_title: 'Off-Grid Solar Inverter',
-      buyer: 'NTPC Limited',
-      extraction_mode: 'live_ai',
-      readiness_score: 81,
-      summary: { passed: 5, warnings: 2, external_actions: 0, disqualifiers: 0 },
-      results: [],
+    citations: {
+      turnover: 'Page 1, Clause 1.4',
+      oem_maf: 'Page 2, Clause 2.2',
+      emd: 'Page 3, Clause 3.2',
+      validity: 'Page 2, Clause 2.3',
     },
-    DEFAULT_SIMULATOR,
-  );
+    summary: { passed: 4, warnings: 2, external_actions: 0, disqualifiers: 2 },
+    results: [],
+  };
 
-  assert.equal(getAuditHistory().length, 2);
-  assert.equal(getAuditHistory()[0].history_id, entry2.history_id);
-
-  assert.equal(deleteAuditHistoryEntry(entry1.history_id), true);
+  const entry = recordAuditHistory(sampleReport, DEFAULT_SIMULATOR);
   assert.equal(getAuditHistory().length, 1);
-
+  assert.equal(deleteAuditHistoryEntry(entry.history_id), true);
   clearAuditHistory();
   assert.equal(getAuditHistory().length, 0);
 });

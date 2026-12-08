@@ -5,6 +5,8 @@ import type {
   ComplianceCheckItem,
   DeclarationType,
   OemContact,
+  OemEmailDraft,
+  PreBidQueryDraft,
   SimulatorParams,
   VaultData,
 } from '../types/tender';
@@ -106,17 +108,24 @@ export async function compileBidPackBlob(params: {
   buyer: string;
   include_affidavit: boolean;
   include_msme_exemption: boolean;
-}): Promise<Blob> {
+}): Promise<{ blob: Blob; filename: string }> {
   const res = await fetch('/api/generate-bid-pack', {
     method: 'POST',
+    cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(err.error || 'Failed to compile Submission_Bid_Pack.pdf.');
+    throw new Error(err.error || 'Failed to compile Bid Pack PDF.');
   }
-  return await res.blob();
+  const bytes = await res.arrayBuffer();
+  const freshBlob = new Blob([bytes], { type: 'application/pdf' });
+  const fallbackName = `Bid_Pack_${params.bid_id.replaceAll('/', '-')}.pdf`;
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] || fallbackName;
+  return { blob: freshBlob, filename };
 }
 
 export async function fetchAuditHistory(): Promise<AuditHistoryEntry[]> {
@@ -186,6 +195,57 @@ export async function removeOemContact(contactId: string): Promise<OemContact[]>
   return data.contacts;
 }
 
+export async function generatePreBidQueryApi(input: {
+  bid_id: string;
+  tender_title: string;
+  clause_title: string;
+  required_value: string;
+  current_vault_value: string;
+  citation: string;
+}): Promise<PreBidQueryDraft> {
+  const res = await fetch('/api/generate-prebid-query', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error || 'Could not generate Pre-Bid clarification letter.');
+  }
+  return (await res.json()) as PreBidQueryDraft;
+}
+
+export async function generateOemEmailApi(input: {
+  bid_id: string;
+  tender_title: string;
+  deadline_days: number;
+  oem_name?: string;
+}): Promise<OemEmailDraft> {
+  const res = await fetch('/api/generate-oem-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error || 'Could not draft OEM request email.');
+  }
+  const data = (await res.json()) as {
+    subject: string;
+    email_body: string;
+    to?: string;
+    matched_contact_id?: string | null;
+    matched_contact_name?: string | null;
+  };
+  return {
+    to: data.to || 'oem-compliance@tier1-solar-india.example.com',
+    subject: data.subject,
+    body: data.email_body,
+    matched_contact_id: data.matched_contact_id ?? null,
+    matched_contact_name: data.matched_contact_name ?? null,
+  };
+}
+
 export function calculateClientProjectedScore(
   report: ComplianceAuditReport,
   includeAffidavit: boolean,
@@ -204,20 +264,14 @@ export function calculateClientProjectedScore(
   });
 
   if (projected.length === 0) return 0;
-  let passed = 0;
-  let warnings = 0;
-  let external = 0;
-  let disqualifiers = 0;
+  let redFlags = 0;
+  let yellowFlags = 0;
+  let orangeFlags = 0;
   for (const r of projected) {
-    if (r.status === 'pass') passed += 1;
-    else if (r.status === 'warning') warnings += 1;
-    else if (r.status === 'external_action') external += 1;
-    else if (r.status === 'disqualifier') disqualifiers += 1;
+    if (r.status === 'disqualifier') redFlags += 1;
+    else if (r.status === 'warning') yellowFlags += 1;
+    else if (r.status === 'external_action') orangeFlags += 1;
   }
 
-  const raw = Math.round(((passed + warnings * 0.35 + external * 0.25) / projected.length) * 100);
-  if (disqualifiers > 0) {
-    return Math.min(raw, Math.max(18, 48 - (disqualifiers - 1) * 14));
-  }
-  return Math.max(0, Math.min(100, raw));
+  return Math.max(0, 100 - redFlags * 20 - yellowFlags * 10 - orangeFlags * 5);
 }
