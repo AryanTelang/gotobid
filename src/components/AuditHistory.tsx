@@ -31,6 +31,10 @@ function summarizeSimulator(entry: AuditHistoryEntry): string {
   return flags.join(' · ');
 }
 
+/**
+ * Displays in-memory past tender compliance audit snapshots alongside the active
+ * scorecard so users can inspect or delete previous evaluation runs.
+ */
 export function AuditHistory({
   history,
   activeHistoryId,
@@ -60,8 +64,9 @@ export function AuditHistory({
         {history.length > 0 && (
           <button
             type="button"
+            aria-label="Clear all audit history entries"
             onClick={onClearHistory}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D1D1D1] rounded-md hover:border-[#E53A3B] hover:text-[#E53A3B] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D1D1D1] rounded-md hover:border-[#E53A3B] hover:text-[#E53A3B] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
           >
             <Trash2 className="w-4 h-4" aria-hidden="true" />
             <span>Clear History</span>
@@ -82,8 +87,9 @@ export function AuditHistory({
           </p>
           <button
             type="button"
+            aria-label="Open Live Bid Radar"
             onClick={onGoToRadar}
-            className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] transition-colors"
+            className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1"
           >
             <span>Open Live Bid Radar</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -178,7 +184,7 @@ export function AuditHistory({
                       type="button"
                       onClick={() => onSelectEntry(entry)}
                       aria-label={`Inspect audit report for ${report.bid_id} (${report.readiness_score}%)`}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-md transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-md transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1 ${
                         isSelected
                           ? 'bg-[#3B7A57] text-white hover:bg-[#2E6145]'
                           : 'bg-[#2B2B2B] text-white hover:bg-[#3B7A57]'
@@ -192,7 +198,7 @@ export function AuditHistory({
                       type="button"
                       onClick={() => onDeleteEntry(entry.history_id)}
                       aria-label={`Delete audit history entry for ${report.bid_id}`}
-                      className="p-2 rounded-md text-[#5C5952] bg-[#F3F0E6] border border-[#D1D1D1] hover:text-[#E53A3B] hover:border-[#E53A3B] transition-colors"
+                      className="p-2 rounded-md text-[#5C5952] bg-[#F3F0E6] border border-[#D1D1D1] hover:text-[#E53A3B] hover:border-[#E53A3B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>

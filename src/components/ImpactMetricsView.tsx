@@ -9,6 +9,10 @@ interface ImpactMetricsViewProps {
   onGoToAudits: () => void;
 }
 
+/**
+ * Renders the About view detailing the 3 core Indian MSME procurement rejection
+ * problem cards alongside a live session EMD & audit-hour savings summary.
+ */
 export function ImpactMetricsView({
   history,
   activeReport,
@@ -57,15 +61,17 @@ export function ImpactMetricsView({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            aria-label="Go to Live Bid Radar"
             onClick={onGoToRadar}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D8D2C5] rounded-md hover:border-[#2B2B2B] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D8D2C5] rounded-md hover:border-[#2B2B2B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
           >
             <span>Live Bid Radar</span>
           </button>
           <button
             type="button"
+            aria-label="Open Compliance Audits workspace"
             onClick={onGoToAudits}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1"
           >
             <span>Open Audits</span>
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -196,12 +202,13 @@ export function ImpactMetricsView({
             <input
               id="monthly-bids-slider"
               type="range"
+              aria-label="Monthly GeM and CPPP Bids Submitted"
               min={2}
               max={25}
               step={1}
               value={monthlyBids}
               onChange={(e) => setMonthlyBids(parseInt(e.target.value, 10))}
-              className="vault-slider w-full mt-2.5"
+              className="vault-slider w-full mt-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
             />
           </div>
 

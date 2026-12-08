@@ -8,6 +8,10 @@ interface UploadModalProps {
   onSubmitFile: (file: File) => Promise<void>;
 }
 
+/**
+ * Accessible drag-and-drop modal for auditing custom government Tender PDFs
+ * strictly in server RAM without writing user uploads to disk.
+ */
 export function UploadModal({
   isOpen,
   isUploading,
@@ -95,7 +99,7 @@ export function UploadModal({
             disabled={isUploading}
             onClick={onClose}
             aria-label="Close upload modal"
-            className="p-1.5 rounded text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#FFFFFF]"
+            className="p-1.5 rounded text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#FFFFFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -139,8 +143,9 @@ export function UploadModal({
             />
             <button
               type="button"
+              aria-label="Browse computer for a Tender PDF file"
               onClick={() => inputRef.current?.click()}
-              className="mt-4 px-4 py-1.5 text-xs font-semibold text-[#2B2B2B] bg-[#FFFFFF] border border-[#D1D1D1] rounded hover:border-[#3B7A57]"
+              className="mt-4 px-4 py-1.5 text-xs font-semibold text-[#2B2B2B] bg-[#FFFFFF] border border-[#D1D1D1] rounded hover:border-[#3B7A57] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
             >
               {selectedFile ? 'Choose Different PDF' : 'Browse PDF File'}
             </button>
@@ -163,16 +168,18 @@ export function UploadModal({
           <div className="pt-2 flex items-center justify-end gap-3">
             <button
               type="button"
+              aria-label="Cancel PDF upload"
               disabled={isUploading}
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D1D1D1] rounded-md hover:border-[#2B2B2B]"
+              className="px-4 py-2 text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D1D1D1] rounded-md hover:border-[#2B2B2B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
             >
               Cancel
             </button>
             <button
               type="submit"
+              aria-label="Audit uploaded Tender PDF in RAM"
               disabled={isUploading}
-              className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1"
             >
               {isUploading ? (
                 <>

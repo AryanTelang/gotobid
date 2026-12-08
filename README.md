@@ -24,3 +24,18 @@ TenderGuard AI is an industrial tender compliance and bid-pack engine for Indian
 ## Assumptions
 - Pre-loaded MSME Vault represents *Suryodaya Solar & Electricals Pvt. Ltd.* (NIC `27101`, GSTIN `27AABCS1429B1Z5`, PAN `AABCS1429B`, Udyam `UDYAM-MH-26-0048291`, default turnover ₹3.5 Cr).
 - Judges Mode simulator controls allow live testing of turnover thresholds, missing BIS certification, expired DSC, missing OEM MAF, and CC-vs-CRAC edge cases.
+
+## Local Development & Testing
+```bash
+# Install dependencies
+npm install
+
+# Run the full-stack development server (Express + Vite on port 3000)
+npm run dev
+
+# Run the automated backend compliance & PDF test suite
+npm test
+
+# Build the production bundle
+npm run build
+```

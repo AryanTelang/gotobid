@@ -10,6 +10,10 @@ interface BidRadarProps {
   onAuditBid: (bidId: string) => void;
 }
 
+/**
+ * Renders the default Live Bid Radar feed of matched GeM tenders with
+ * quantitative thresholds, closing deadlines, and one-click audit triggers.
+ */
 export function BidRadar({
   bids,
   activeBidId,
@@ -38,7 +42,8 @@ export function BidRadar({
           type="button"
           onClick={onScanBids}
           disabled={isScanning}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D1D1D1] rounded-md hover:border-[#2B2B2B] hover:bg-[#F3F0E6]/40 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+          aria-label="Scan GeM portal for newly matched solar and electrical tenders"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D1D1D1] rounded-md hover:border-[#2B2B2B] hover:bg-[#F3F0E6]/40 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1"
         >
           <RefreshCw
             className={`w-4 h-4 text-[#3B7A57] ${isScanning ? 'animate-spin' : ''}`}
@@ -130,7 +135,7 @@ export function BidRadar({
                   onClick={() => onAuditBid(bid.id)}
                   disabled={isAuditingThis}
                   aria-label={`Audit This Bid: ${bid.title}`}
-                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1 ${
                     isSelected
                       ? 'bg-[#3B7A57] text-white hover:bg-[#2E6145]'
                       : 'bg-[#2B2B2B] text-white hover:bg-[#3B7A57]'

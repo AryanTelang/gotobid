@@ -3,7 +3,7 @@ import type {
   ComplianceAuditReport,
   OemContact,
   SimulatorParams,
-} from '../src/types/tender';
+} from '../src/types/tender.ts';
 
 const MAX_HISTORY_ENTRIES = 50;
 const MAX_OEM_CONTACTS = 50;

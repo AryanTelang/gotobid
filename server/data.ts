@@ -1,4 +1,4 @@
-import type { BidSummary, VaultData } from '../src/types/tender';
+import type { BidSummary, VaultData } from '../src/types/tender.ts';
 
 export interface SampleTenderDefinition {
   summary: BidSummary;

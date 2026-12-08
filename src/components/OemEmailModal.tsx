@@ -8,6 +8,10 @@ interface OemEmailModalProps {
   onClose: () => void;
 }
 
+/**
+ * Accessible modal displaying an auto-matched OEM Manufacturer Authorization Form (MAF)
+ * request email with recipient switcher and one-click clipboard copy.
+ */
 export function OemEmailModal({ draft, oemContacts, onClose }: OemEmailModalProps) {
   const [copied, setCopied] = useState(false);
   const [selectedContactId, setSelectedContactId] = useState<string>('');
@@ -83,7 +87,7 @@ export function OemEmailModal({ draft, oemContacts, onClose }: OemEmailModalProp
             type="button"
             onClick={onClose}
             aria-label="Close OEM email modal"
-            className="p-1.5 rounded text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#FFFFFF]"
+            className="p-1.5 rounded text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#FFFFFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -101,7 +105,7 @@ export function OemEmailModal({ draft, oemContacts, onClose }: OemEmailModalProp
                   id="oem-recipient-select"
                   value={selectedContactId}
                   onChange={(e) => setSelectedContactId(e.target.value)}
-                  className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs text-[#2B2B2B] bg-[#F3F0E6]/60 border border-[#D1D1D1] rounded focus:border-[#3B7A57]"
+                  className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs text-[#2B2B2B] bg-[#F3F0E6]/60 border border-[#D1D1D1] rounded focus:border-[#3B7A57] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
                 >
                   {oemContacts.map((contact) => (
                     <option key={contact.id} value={contact.id}>
@@ -147,15 +151,17 @@ export function OemEmailModal({ draft, oemContacts, onClose }: OemEmailModalProp
         <div className="px-6 py-3.5 bg-[#F3F0E6] border-t border-[#D1D1D1] flex items-center justify-end gap-3">
           <button
             type="button"
+            aria-label="Close OEM email modal"
             onClick={onClose}
-            className="px-4 py-2 text-xs sm:text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D1D1D1] rounded-md hover:border-[#2B2B2B]"
+            className="px-4 py-2 text-xs sm:text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D1D1D1] rounded-md hover:border-[#2B2B2B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
           >
             Close
           </button>
           <button
             type="button"
+            aria-label="Copy OEM request email draft to clipboard"
             onClick={handleCopy}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1"
           >
             {copied ? (
               <>

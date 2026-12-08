@@ -12,6 +12,9 @@ interface ToastBannerProps {
   onDismiss: () => void;
 }
 
+/**
+ * Accessible live-region toast banner for transient compliance and download notifications.
+ */
 export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
   if (!toast) return null;
 
@@ -54,7 +57,7 @@ export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss notification"
-        className="p-1 text-[#5C5952] hover:text-[#2B2B2B]"
+        className="p-1 rounded text-[#5C5952] hover:text-[#2B2B2B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
       >
         <X className="w-4 h-4" aria-hidden="true" />
       </button>

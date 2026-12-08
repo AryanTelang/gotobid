@@ -9,9 +9,9 @@ import {
   evaluateCompliance,
   extractClausesByRegex,
   matchOemContactForTender,
-} from './complianceEngine';
-import { SAMPLE_TENDERS, VAULT_DATA } from './data';
-import { parsePdfPagesInRam } from './llmExtractor';
+} from './complianceEngine.ts';
+import { SAMPLE_TENDERS, VAULT_DATA } from './data.ts';
+import { parsePdfPagesInRam } from './llmExtractor.ts';
 import {
   addOemContact,
   clearAuditHistory,
@@ -22,14 +22,14 @@ import {
   recordAuditHistory,
   resetMemoryStoresForTests,
   validateOemContactInput,
-} from './memoryStore';
+} from './memoryStore.ts';
 import {
   ensureSamplePdfsGenerated,
   generateCompiledBidPack,
   generateDeclarationPdf,
   getSampleTenderPdfBytes,
   getVaultPdfBytes,
-} from './pdfService';
+} from './pdfService.ts';
 
 const DEFAULT_SIMULATOR = {
   simulated_turnover: 3.5,

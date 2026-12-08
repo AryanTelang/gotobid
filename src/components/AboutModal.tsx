@@ -6,6 +6,10 @@ interface AboutModalProps {
   onClose: () => void;
 }
 
+/**
+ * Accessible modal presenting TenderGuard AI's mission and the 3 core
+ * public-procurement rejection challenges facing Indian MSMEs.
+ */
 export function AboutModal({ isOpen, onClose }: AboutModalProps) {
   useEffect(() => {
     if (!isOpen) return;
@@ -55,7 +59,7 @@ export function AboutModal({ isOpen, onClose }: AboutModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close About dialog"
-            className="p-1.5 rounded text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#FFFFFF] transition-colors shrink-0"
+            className="p-1.5 rounded text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#FFFFFF] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -118,7 +122,8 @@ export function AboutModal({ isOpen, onClose }: AboutModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 text-xs sm:text-sm font-semibold text-[#F3F0E6] bg-[#2B2B2B] rounded-md hover:bg-[#3B7A57] transition-colors whitespace-nowrap shrink-0 self-end sm:self-center"
+            aria-label="Close About dialog"
+            className="px-4 py-1.5 text-xs sm:text-sm font-semibold text-[#F3F0E6] bg-[#2B2B2B] rounded-md hover:bg-[#3B7A57] transition-colors whitespace-nowrap shrink-0 self-end sm:self-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1"
           >
             Close
           </button>

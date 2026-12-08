@@ -5,12 +5,30 @@ import type {
   ExtractedTenderClauses,
   ExtractionMode,
   OemContact,
-  OemEmailDraft,
-  PreBidQueryDraft,
   SimulatorParams,
   VaultData,
-} from '../src/types/tender';
+} from '../src/types/tender.ts';
+import {
+  DEFAULT_BID_VALIDITY_DAYS,
+  DEFAULT_DEADLINE_DAYS,
+  DEFAULT_EMD_AMOUNT_INR,
+  DEFAULT_MIN_TURNOVER_CR,
+  DEFAULT_PAST_EXPERIENCE_YEARS,
+  MAX_CITATION_QUOTE_LENGTH,
+  SCORE_BASE,
+  SCORE_PENALTY_DISQUALIFIER,
+  SCORE_PENALTY_EXTERNAL_ACTION,
+  SCORE_PENALTY_WARNING,
+} from './constants.ts';
+import {
+  buildOemEmailDraft,
+  buildPreBidQueryLetter,
+  matchOemContactForTender,
+} from './draftBuilders.ts';
 
+export { buildOemEmailDraft, buildPreBidQueryLetter, matchOemContactForTender };
+
+/** Single extracted text page from an in-memory government tender PDF. */
 export interface PdfPageText {
   page: number;
   text: string;
@@ -23,8 +41,14 @@ function normalizeWhitespace(value: string): string {
     .trim();
 }
 
+/**
+ * Formats an INR integer amount using Indian numbering separators (e.g., `₹50,000`).
+ */
 export function formatInrAmount(amount: number): string {
-  const safe = Math.max(0, Math.round(Number.isFinite(amount) ? amount : 50000));
+  const safe = Math.max(
+    0,
+    Math.round(Number.isFinite(amount) ? amount : DEFAULT_EMD_AMOUNT_INR),
+  );
   return `₹${safe.toLocaleString('en-IN')}`;
 }
 
@@ -74,8 +98,8 @@ function findMatchingCitation(
         return {
           page: pageObj.page,
           quote:
-            clauseMatch.length > 260
-              ? `${clauseMatch.slice(0, 257)}...`
+            clauseMatch.length > MAX_CITATION_QUOTE_LENGTH
+              ? `${clauseMatch.slice(0, MAX_CITATION_QUOTE_LENGTH - 3)}...`
               : clauseMatch,
         };
       }
@@ -86,7 +110,10 @@ function findMatchingCitation(
         const snippet = cleanText.slice(start > match.index ? match.index : start, end).trim();
         return {
           page: pageObj.page,
-          quote: snippet.length > 260 ? `${snippet.slice(0, 257)}...` : snippet,
+          quote:
+            snippet.length > MAX_CITATION_QUOTE_LENGTH
+              ? `${snippet.slice(0, MAX_CITATION_QUOTE_LENGTH - 3)}...`
+              : snippet,
         };
       }
     }
@@ -123,10 +150,10 @@ function extractMinTurnoverCr(pages: PdfPageText[]): {
   }
 
   return {
-    value: 1.5,
+    value: DEFAULT_MIN_TURNOVER_CR,
     citation: {
       page: 1,
-      quote: 'No explicit turnover figure detected; baseline GeM MSME threshold Rs. 1.5 Cr applied.',
+      quote: `No explicit turnover figure detected; baseline GeM MSME threshold Rs. ${DEFAULT_MIN_TURNOVER_CR} Cr applied.`,
     },
   };
 }
@@ -149,7 +176,7 @@ function extractEmdAmount(pages: PdfPageText[]): number {
     if (Number.isFinite(numeric) && numeric >= 1000) return numeric;
   }
 
-  return 50000;
+  return DEFAULT_EMD_AMOUNT_INR;
 }
 
 function extractBidValidityDays(pages: PdfPageText[]): {
@@ -181,10 +208,10 @@ function extractBidValidityDays(pages: PdfPageText[]): {
   }
 
   return {
-    days: 90,
+    days: DEFAULT_BID_VALIDITY_DAYS,
     citation: {
       page: pages.length >= 2 ? 2 : 1,
-      quote: 'Standard GeM bid validity of 90 days from tender opening requires active Class-3 DSC throughout.',
+      quote: `Standard GeM bid validity of ${DEFAULT_BID_VALIDITY_DAYS} days from tender opening requires active Class-3 DSC throughout.`,
     },
   };
 }
@@ -198,9 +225,13 @@ function extractPastExperienceYears(pages: PdfPageText[]): number {
     const yrs = parseInt(match[1], 10);
     if (Number.isFinite(yrs) && yrs >= 1 && yrs <= 15) return yrs;
   }
-  return 3;
+  return DEFAULT_PAST_EXPERIENCE_YEARS;
 }
 
+/**
+ * Extracts structured GeM/CPPP eligibility requirements and page-locked citations
+ * from raw PDF pages using deterministic offline regex rules.
+ */
 export function extractClausesByRegex(
   pages: PdfPageText[],
   fallback?: { bidId?: string; title?: string; buyer?: string },
@@ -322,226 +353,9 @@ export function extractClausesByRegex(
   };
 }
 
-const STOP_WORDS = new Set([
-  'supply',
-  'installation',
-  'commissioning',
-  'design',
-  'testing',
-  'maintenance',
-  'procurement',
-  'systems',
-  'system',
-  'with',
-  'for',
-  'and',
-  'the',
-  'pvt',
-  'ltd',
-  'india',
-  'limited',
-  'general',
-  'equipment',
-]);
-
-function extractDomainTokens(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, ' ')
-    .split(/\s+/)
-    .filter((token) => token.length >= 2 && !STOP_WORDS.has(token));
-}
-
-export function matchOemContactForTender(
-  tenderTitle: string,
-  requirementContext: string,
-  contacts: OemContact[],
-): OemContact | null {
-  if (!contacts || contacts.length === 0) return null;
-
-  const titleTokens = new Set(extractDomainTokens(tenderTitle));
-  const contextTokens = new Set(extractDomainTokens(requirementContext));
-  const allTitleArray = Array.from(titleTokens);
-  const allContextArray = Array.from(contextTokens);
-
-  let bestContact: OemContact = contacts[0];
-  let bestScore = -1;
-
-  for (const contact of contacts) {
-    const contactTokens = Array.from(
-      new Set(extractDomainTokens(`${contact.company_name} ${contact.specialty}`)),
-    );
-    let score = 0;
-    let hasSpecificMatch = false;
-
-    for (const token of contactTokens) {
-      const isGeneric = token === 'solar' || token === 'electrical' || token === 'power';
-      const stem = token.replace(/s$/, '');
-
-      if (titleTokens.has(token)) {
-        score += isGeneric ? 1 : 5;
-        if (!isGeneric) hasSpecificMatch = true;
-      } else if (
-        !isGeneric &&
-        stem.length >= 3 &&
-        allTitleArray.some((t) => t.startsWith(stem) || stem.startsWith(t))
-      ) {
-        score += 4;
-        hasSpecificMatch = true;
-      } else if (contextTokens.has(token)) {
-        score += isGeneric ? 1 : 2;
-        if (!isGeneric) hasSpecificMatch = true;
-      } else if (
-        !isGeneric &&
-        stem.length >= 3 &&
-        allContextArray.some((t) => t.startsWith(stem) || stem.startsWith(t))
-      ) {
-        score += 1;
-        hasSpecificMatch = true;
-      }
-    }
-
-    const isSeededDefault =
-      contact.id === 'oem_suryalume' || contact.id === 'oem_voltpeak';
-    if (!isSeededDefault && hasSpecificMatch) {
-      score += 3;
-    }
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestContact = contact;
-    }
-  }
-
-  return bestContact;
-}
-
-export function buildOemEmailDraft(
-  vault: VaultData,
-  bidId: string,
-  tenderTitle: string,
-  matchedContact?: OemContact | null,
-  options?: { deadlineDays?: number; oemNameOverride?: string },
-): OemEmailDraft {
-  const recipientEmail =
-    matchedContact?.email || 'oem-compliance@tier1-solar-india.example.com';
-  const targetOemName =
-    options?.oemNameOverride?.trim() ||
-    matchedContact?.company_name ||
-    'Authorized Solar OEM Partner';
-  const deadlineLine =
-    typeof options?.deadlineDays === 'number' && options.deadlineDays > 0
-      ? `• Submission Deadline: Closes in ${options.deadlineDays} ${options.deadlineDays === 1 ? 'day' : 'days'}`
-      : '• Submission Deadline: Urgent — prior to GeM technical bid closing';
-
-  return {
-    to: recipientEmail,
-    subject: `Urgent: Tender-Specific OEM MAF Request — ${bidId} (${vault.company_name})`,
-    matched_contact_id: matchedContact?.id ?? null,
-    matched_contact_name: matchedContact?.company_name ?? targetOemName,
-    body: [
-      `Dear ${targetOemName} Compliance Team,`,
-      '',
-      `We, ${vault.company_name} (GSTIN: ${vault.gstin}, Udyam: ${vault.udyam}), are participating as an authorized partner in the following Government e-Marketplace (GeM) tender:`,
-      '',
-      `• Bid Number: ${bidId}`,
-      `• Tender Title: ${tenderTitle}`,
-      deadlineLine,
-      '',
-      'As mandated by the technical eligibility clauses of this tender, we kindly request a tender-specific Manufacturer Authorization Form (MAF) on your official letterhead addressed to the Procuring Authority, explicitly referencing the above Bid Number and authorizing us to quote, supply, and service your certified equipment.',
-      '',
-      'Please share the digitally signed PDF copy at your earliest convenience so we can include it in our technical bid submission well ahead of the closing deadline.',
-      '',
-      'Warm regards,',
-      vault.authorized_signatory,
-      vault.company_name,
-      `GSTIN: ${vault.gstin} | PAN: ${vault.pan}`,
-    ].join('\n'),
-  };
-}
-
-export function buildPreBidQueryLetter(
-  vault: VaultData,
-  input: {
-    bid_id: string;
-    tender_title: string;
-    clause_title: string;
-    required_value: string;
-    current_vault_value: string;
-    citation: string;
-  },
-): PreBidQueryDraft {
-  const today = new Date().toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'Asia/Kolkata',
-  });
-
-  const isTurnoverClause = /turnover/i.test(input.clause_title);
-  const isDscClause = /dsc|validity|expiry/i.test(input.clause_title);
-  const isCracClause = /crac|past\s+performance/i.test(input.clause_title);
-
-  let requestParagraph =
-    `We respectfully request the Tender Inviting Authority to issue a formal clarification or consider an appropriate MSE compliance relaxation for "${input.clause_title}" under the Public Procurement Policy for Micro and Small Enterprises (MSEs) Order, 2012 (as amended by DPIIT / Ministry of MSME) and GeM General Terms & Conditions.`;
-
-  if (isTurnoverClause) {
-    requestParagraph =
-      `As a verified Micro / Small Enterprise (Udyam: ${vault.udyam}, NIC ${vault.nic_code}) meeting technical and quality specifications (${vault.bis_license}), we respectfully request relaxation of the prior turnover norm (${input.required_value}) under Ministry of MSME Office Memorandum No. F.20/2/2014-PPD(Pt.) and GeM GTC provisions, to allow participation with our verified annual turnover of ${input.current_vault_value}.`;
-  } else if (isDscClause) {
-    requestParagraph =
-      `Our active Class-3 Digital Signature Certificate is currently valid (${input.current_vault_value}) and scheduled for timely renewal ahead of expiry. We kindly seek confirmation that a valid Class-3 DSC at the time of bid submission, coupled with an undertaking to renew prior to expiry, satisfies the ${input.required_value} clause.`;
-  } else if (isCracClause) {
-    requestParagraph =
-      `In addition to GeM CRAC documentation, we kindly request confirmation on whether verified government Completion Certificates / Tax Invoices backed by client performance letters for equivalent solar electrical works may be considered during technical evaluation.`;
-  }
-
-  const subject = `Pre-Bid Clarification / MSE Relaxation Request — ${input.bid_id} (${input.clause_title})`;
-
-  const letter_text = [
-    `Date: ${today}`,
-    '',
-    'To,',
-    'The Tender Inviting Authority,',
-    `Ref: Bid No. ${input.bid_id}`,
-    `Tender Title: ${input.tender_title}`,
-    '',
-    `Subject: ${subject}`,
-    '',
-    'Respected Sir / Madam,',
-    '',
-    `We, ${vault.company_name} (Udyam Registration: ${vault.udyam}, GSTIN: ${vault.gstin}, PAN: ${vault.pan}), are a registered Indian MSME manufacturer and supplier under NIC Code ${vault.nic_code} keen to participate in the referenced tender.`,
-    '',
-    'During our technical compliance review of the bid document, we noted the following requirement:',
-    `• Clause Referenced: ${input.clause_title} (${input.citation})`,
-    `• Tender Requirement: ${input.required_value}`,
-    `• Current Bidder Standing: ${input.current_vault_value}`,
-    '',
-    requestParagraph,
-    '',
-    'A favourable clarification or corrigendum issued on the GeM / CPPP portal prior to the bid closing date will enable wider competitive participation by compliant Indian MSMEs without compromising product quality or delivery timelines.',
-    '',
-    'Thanking you,',
-    '',
-    'Yours faithfully,',
-    vault.authorized_signatory,
-    vault.company_name,
-    vault.registered_address,
-    `GSTIN: ${vault.gstin} | PAN: ${vault.pan} | Udyam: ${vault.udyam}`,
-  ].join('\n');
-
-  return {
-    bid_id: input.bid_id,
-    clause_title: input.clause_title,
-    citation: input.citation,
-    subject,
-    letter_text,
-  };
-}
-
 /**
  * Deterministic Readiness Score Calculator:
- * score = max(0, 100 - (red_flags * 20) - (yellow_flags * 10) - (orange_flags * 5))
+ * `score = max(0, 100 - (red_flags * 20) - (yellow_flags * 10) - (orange_flags * 5))`
  */
 export function calculateReadinessScore(results: ComplianceCheckItem[]): number {
   if (results.length === 0) return 0;
@@ -556,9 +370,19 @@ export function calculateReadinessScore(results: ComplianceCheckItem[]): number 
     else if (item.status === 'external_action') orangeFlags += 1;
   }
 
-  return Math.max(0, 100 - redFlags * 20 - yellowFlags * 10 - orangeFlags * 5);
+  return Math.max(
+    0,
+    SCORE_BASE -
+      redFlags * SCORE_PENALTY_DISQUALIFIER -
+      yellowFlags * SCORE_PENALTY_WARNING -
+      orangeFlags * SCORE_PENALTY_EXTERNAL_ACTION,
+  );
 }
 
+/**
+ * Computes the projected readiness score after applying selected Auto-Fix
+ * compliance declarations (Non-Blacklisting Affidavit and/or MSME EMD Exemption).
+ */
 export function computeProjectedReadinessScore(
   report: ComplianceAuditReport,
   includeAffidavit: boolean,
@@ -579,6 +403,10 @@ export function computeProjectedReadinessScore(
   return calculateReadinessScore(projectedResults);
 }
 
+/**
+ * Evaluates extracted public tender clauses against the private MSME Vault
+ * strictly in server RAM, returning traffic-light verdicts, citations, and score.
+ */
 export function evaluateCompliance(
   extracted: ExtractedTenderClauses,
   vault: VaultData,
@@ -595,7 +423,7 @@ export function evaluateCompliance(
   const turnover = Number.isFinite(simulator.simulated_turnover)
     ? simulator.simulated_turnover
     : vault.turnover_cr;
-  const deadlineDays = meta?.deadlineDays ?? 7;
+  const deadlineDays = meta?.deadlineDays ?? DEFAULT_DEADLINE_DAYS;
 
   // 1. Annual Turnover Check
   const turnoverPass = turnover >= extracted.min_turnover_cr;
@@ -613,7 +441,7 @@ export function evaluateCompliance(
   });
 
   // 2. Expiry Warning Radar ("Time Bomb" Detector) — DSC vs Bid Validity Days
-  const bidValidityDays = extracted.bid_validity_days || 90;
+  const bidValidityDays = extracted.bid_validity_days || DEFAULT_BID_VALIDITY_DAYS;
   const dscDaysLeft = simulator.simulate_expired_dsc ? 0 : vault.dsc_expires_in_days;
   const isDscTimeBomb = simulator.simulate_expired_dsc || dscDaysLeft < bidValidityDays;
 
@@ -637,7 +465,7 @@ export function evaluateCompliance(
   });
 
   // 3. EMD Auto-Calculator & MSE Exemption Checker
-  const emdAmount = extracted.emd_amount > 0 ? extracted.emd_amount : 50000;
+  const emdAmount = extracted.emd_amount > 0 ? extracted.emd_amount : DEFAULT_EMD_AMOUNT_INR;
   const formattedEmd = formatInrAmount(emdAmount);
   const mseEmdExemptEligible = vault.udyam_status === 'valid';
 

@@ -8,6 +8,10 @@ interface PreBidQueryModalProps {
   onClose: () => void;
 }
 
+/**
+ * Accessible modal displaying a locally generated Pre-Bid Meeting clarification
+ * and MSE relaxation letter with citation metadata and clipboard copy support.
+ */
 export function PreBidQueryModal({ draft, isLoading, onClose }: PreBidQueryModalProps) {
   const [copied, setCopied] = useState(false);
 
@@ -76,7 +80,7 @@ export function PreBidQueryModal({ draft, isLoading, onClose }: PreBidQueryModal
             type="button"
             onClick={onClose}
             aria-label="Close Pre-Bid Query modal"
-            className="p-1.5 rounded text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#FFFFFF]"
+            className="p-1.5 rounded text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#FFFFFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -124,16 +128,18 @@ export function PreBidQueryModal({ draft, isLoading, onClose }: PreBidQueryModal
         <div className="px-6 py-3.5 bg-[#F3F0E6] border-t border-[#D8D2C5] flex items-center justify-end gap-3">
           <button
             type="button"
+            aria-label="Close Pre-Bid Query modal"
             onClick={onClose}
-            className="px-4 py-2 text-xs sm:text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D8D2C5] rounded-md hover:border-[#2B2B2B]"
+            className="px-4 py-2 text-xs sm:text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D8D2C5] rounded-md hover:border-[#2B2B2B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
           >
             Close
           </button>
           <button
             type="button"
+            aria-label="Copy Pre-Bid clarification letter to clipboard"
             onClick={handleCopy}
             disabled={!draft}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] disabled:opacity-60 transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] disabled:opacity-60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1"
           >
             {copied ? (
               <>

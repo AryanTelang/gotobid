@@ -1,8 +1,9 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import crypto from 'node:crypto';
 import { extractText } from 'unpdf';
-import type { ExtractedTenderClauses, ExtractionMode } from '../src/types/tender';
-import { extractClausesByRegex, type PdfPageText } from './complianceEngine';
+import type { ExtractedTenderClauses, ExtractionMode } from '../src/types/tender.ts';
+import { extractClausesByRegex, type PdfPageText } from './complianceEngine.ts';
+import { LLM_TIMEOUT_MS } from './constants.ts';
 
 // Cache extracted public tender clauses in RAM by PDF content hash so simulator
 // toggles and turnover slider adjustments re-evaluate deterministically in <10ms.
@@ -11,6 +12,9 @@ const extractionCache = new Map<
   { extracted: ExtractedTenderClauses; mode: ExtractionMode }
 >();
 
+/**
+ * Parses a tender PDF byte buffer into 1-indexed page text records strictly in RAM.
+ */
 export async function parsePdfPagesInRam(pdfBytes: Uint8Array): Promise<PdfPageText[]> {
   // unpdf accepts Uint8Array strictly in RAM — never touches filesystem
   const { text } = await extractText(new Uint8Array(pdfBytes), {
@@ -150,7 +154,7 @@ async function extractWithGemini(
   };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15_000);
+  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
 
   try {
     const response = await ai.models.generateContent({
@@ -237,7 +241,7 @@ async function extractWithOpenAiCompatible(
         },
       ],
     }),
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -251,6 +255,10 @@ async function extractWithOpenAiCompatible(
   return JSON.parse(content) as Partial<ExtractedTenderClauses>;
 }
 
+/**
+ * Extracts structured compliance clauses from a public government Tender PDF in RAM,
+ * using the configured LLM provider with automatic offline regex fallback.
+ */
 export async function extractTenderClausesFromPdf(
   pdfBytes: Uint8Array,
   fallbackMeta?: { bidId?: string; title?: string; buyer?: string },

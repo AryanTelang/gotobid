@@ -19,6 +19,10 @@ const NAV_ITEMS: Array<{ id: NavView; label: string }> = [
   { id: 'about', label: 'About' },
 ];
 
+/**
+ * Sticky top navigation bar featuring the TenderGuard AI brand, 3 primary workspace
+ * views (Live Bid Radar, Audits, About), Upload PDF trigger, and verified MSME profile avatar.
+ */
 export function TopBar({
   vault,
   activeView,
@@ -28,6 +32,9 @@ export function TopBar({
   onOpenVault,
 }: TopBarProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const verifiedTooltipLabel = vault
+    ? `${vault.company_name.split('&')[0].trim()} (Verified)`
+    : 'Suryodaya Solar (Verified)';
 
   return (
     <header className="sticky top-0 z-30 bg-[#F3F0E6]/95 backdrop-blur-xs border-b border-[#D8D2C5] text-[#2B2B2B]">
@@ -35,12 +42,13 @@ export function TopBar({
         {/* Left: Shield icon + TenderGuard AI logo text */}
         <a
           href="#top"
+          aria-label="TenderGuard AI — Return to Live Bid Radar"
           onClick={(e) => {
             e.preventDefault();
             onSelectView('radar');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className="flex items-center gap-2.5 text-[#2B2B2B] whitespace-nowrap shrink-0"
+          className="flex items-center gap-2.5 text-[#2B2B2B] whitespace-nowrap shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3F0E6]"
         >
           <span className="w-8 h-8 rounded-md bg-[#2B2B2B] text-[#F3F0E6] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-4.5 h-4.5" strokeWidth={2.2} aria-hidden="true" />
@@ -63,7 +71,7 @@ export function TopBar({
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => onSelectView(item.id)}
-                className={`py-1 transition-colors whitespace-nowrap shrink-0 ${
+                className={`py-1 rounded transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3F0E6] ${
                   isActive
                     ? 'font-semibold text-[#2B2B2B] underline decoration-[#2B2B2B] decoration-2 underline-offset-8'
                     : 'font-medium text-[#6E6A63] hover:text-[#2B2B2B]'
@@ -81,7 +89,7 @@ export function TopBar({
             type="button"
             onClick={onOpenUpload}
             aria-label="Upload Tender PDF"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs sm:text-sm font-medium text-[#5C5952] hover:text-[#2B2B2B] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs sm:text-sm font-medium text-[#5C5952] hover:text-[#2B2B2B] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F3F0E6]"
           >
             <Upload className="w-4 h-4 text-[#2B2B2B]" aria-hidden="true" />
             <span>Upload PDF</span>
@@ -123,7 +131,7 @@ export function TopBar({
               role="tooltip"
               className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 top-full mt-2 px-2.5 py-1 rounded bg-[#2B2B2B] text-[#F3F0E6] text-xs font-medium whitespace-nowrap shadow-md z-40"
             >
-              {vault ? 'Suryodaya Solar (Verified)' : 'Suryodaya Solar (Verified)'}
+              {verifiedTooltipLabel}
             </div>
           </div>
         </div>
@@ -143,7 +151,7 @@ export function TopBar({
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => onSelectView(item.id)}
-                className={`py-0.5 whitespace-nowrap shrink-0 transition-colors ${
+                className={`py-0.5 rounded whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1 ${
                   isActive
                     ? 'font-semibold text-[#2B2B2B] underline decoration-[#2B2B2B] decoration-2 underline-offset-4'
                     : 'font-medium text-[#6E6A63]'

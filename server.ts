@@ -5,20 +5,31 @@ import multer from 'multer';
 import path from 'path';
 import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
-import type { DeclarationType, SimulatorParams } from './src/types/tender';
+import type { DeclarationType, SimulatorParams } from './src/types/tender.ts';
 import {
   buildOemEmailDraft,
   buildPreBidQueryLetter,
   evaluateCompliance,
   matchOemContactForTender,
-} from './server/complianceEngine';
+} from './server/complianceEngine.ts';
+import {
+  DEFAULT_BID_ID,
+  DEFAULT_DEADLINE_DAYS,
+  DEFAULT_PORT,
+  JSON_BODY_LIMIT,
+  MAX_DEADLINE_DAYS,
+  MAX_PDF_UPLOAD_BYTES,
+  MAX_SIMULATED_TURNOVER_CR,
+  MIN_SIMULATED_TURNOVER_CR,
+} from './server/constants.ts';
 import {
   ALLOWED_VAULT_FILENAMES,
   SAMPLE_TENDERS,
   VAULT_DATA,
   getSampleTenderById,
-} from './server/data';
-import { extractTenderClausesFromPdf } from './server/llmExtractor';
+} from './server/data.ts';
+import { extractTenderClausesFromPdf } from './server/llmExtractor.ts';
+import { logger } from './server/logger.ts';
 import {
   addOemContact,
   clearAuditHistory,
@@ -28,25 +39,25 @@ import {
   getOemContacts,
   recordAuditHistory,
   validateOemContactInput,
-} from './server/memoryStore';
+} from './server/memoryStore.ts';
 import {
   ensureSamplePdfsGenerated,
   generateCompiledBidPack,
   generateDeclarationPdf,
   getSampleTenderPdfBytes,
   getVaultPdfBytes,
-} from './server/pdfService';
+} from './server/pdfService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || DEFAULT_PORT;
 
 // Multer strictly in RAM — never writes user uploads to disk
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 10 * 1024 * 1024, // 10 MB cap
+    fileSize: MAX_PDF_UPLOAD_BYTES,
     files: 1,
   },
 });
@@ -60,7 +71,10 @@ function parseBooleanFlag(value: unknown): boolean {
 function parseTurnover(value: unknown): number {
   const num = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(num)) return VAULT_DATA.turnover_cr;
-  return Math.max(0.5, Math.min(100, Number(num.toFixed(2))));
+  return Math.max(
+    MIN_SIMULATED_TURNOVER_CR,
+    Math.min(MAX_SIMULATED_TURNOVER_CR, Number(num.toFixed(2))),
+  );
 }
 
 function extractSimulatorParams(body: Record<string, unknown>): SimulatorParams {
@@ -74,9 +88,9 @@ function extractSimulatorParams(body: Record<string, unknown>): SimulatorParams 
 }
 
 function sanitizeBidId(raw: unknown): string {
-  if (typeof raw !== 'string') return 'GEM/2026/B/5482910';
+  if (typeof raw !== 'string') return DEFAULT_BID_ID;
   const cleaned = raw.trim().replace(/[^A-Za-z0-9/_-]/g, '').slice(0, 64);
-  return cleaned || 'GEM/2026/B/5482910';
+  return cleaned || DEFAULT_BID_ID;
 }
 
 function sanitizeBidIdForFilename(bidId: string): string {
@@ -94,11 +108,15 @@ function isPdfBuffer(buffer: Buffer): boolean {
   return buffer.subarray(0, 5).toString('ascii') === '%PDF-';
 }
 
+/**
+ * Bootstraps the Express application, pre-generates sample Vault and Tender PDFs
+ * in server RAM, registers all compliance API routes, and mounts static/Vite middleware.
+ */
 export async function createApp() {
   await ensureSamplePdfsGenerated();
 
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: JSON_BODY_LIMIT }));
 
   // CORS enabled as specified for public hackathon REST API endpoints
   app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
@@ -113,19 +131,29 @@ export async function createApp() {
     next();
   });
 
-  // 1. GET /api/vault — Returns pre-loaded MSME Vault data (RAM only)
+  /** GET /health — Lightweight Cloud Run container liveness/readiness probe. */
+  app.get('/health', (_req: Request, res: Response) => {
+    res.status(200).json({ status: 'ok' });
+  });
+
+  /** GET /api/health — API-namespaced readiness probe. */
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.status(200).json({ status: 'ok' });
+  });
+
+  /** GET /api/vault — Returns pre-loaded MSME Vault metadata strictly from server RAM. */
   app.get('/api/vault', (_req: Request, res: Response) => {
     res.json(VAULT_DATA);
   });
 
-  // 2. GET /api/bids — Returns the 3 matched Solar/LED GeM tenders
+  /** GET /api/bids — Returns matched Solar/LED GeM tenders for the Live Bid Radar. */
   app.get('/api/bids', (_req: Request, res: Response) => {
     res.json({
       bids: SAMPLE_TENDERS.map((t) => t.summary),
     });
   });
 
-  // 3. GET /api/documents/:filename — Serves allowlisted vault PDFs from RAM
+  /** GET /api/documents/:filename — Streams an allowlisted MSME Vault PDF from RAM. */
   app.get('/api/documents/:filename', async (req: Request, res: Response) => {
     const filename = String(req.params.filename || '').trim();
     if (!ALLOWED_VAULT_FILENAMES.has(filename)) {
@@ -145,7 +173,7 @@ export async function createApp() {
     res.send(Buffer.from(pdfBytes));
   });
 
-  // 4. POST /api/analyze — Extracts tender PDF clauses & runs deterministic compliance checks
+  /** POST /api/analyze — Extracts public tender clauses and runs deterministic RAM compliance checks. */
   app.post('/api/analyze', async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
@@ -184,12 +212,12 @@ export async function createApp() {
         audited_at: historyEntry.audited_at,
       });
     } catch (error) {
-      console.error('Analyze endpoint error:', error);
+      logger.error('Analyze endpoint error', error);
       res.status(500).json({ error: 'Failed to analyze tender compliance.' });
     }
   });
 
-  // 5. POST /api/analyze-upload — Processes uploaded Tender PDF strictly in RAM
+  /** POST /api/analyze-upload — Validates and audits a user-uploaded Tender PDF strictly in RAM. */
   app.post(
     '/api/analyze-upload',
     upload.single('file'),
@@ -243,7 +271,7 @@ export async function createApp() {
           audited_at: historyEntry.audited_at,
         });
       } catch (error) {
-        console.error('Analyze upload error:', error);
+        logger.error('Analyze upload error', error);
         res.status(422).json({
           error: 'Could not extract readable text from the uploaded PDF. Ensure it is not password-protected.',
         });
@@ -251,7 +279,7 @@ export async function createApp() {
     },
   );
 
-  // 6. POST /api/preview-declaration — Streams formal legal PDF declaration from RAM
+  /** POST /api/preview-declaration — Streams a single-page legal declaration PDF from RAM. */
   app.post('/api/preview-declaration', async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
@@ -287,12 +315,12 @@ export async function createApp() {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.send(Buffer.from(pdfBytes));
     } catch (error) {
-      console.error('Preview declaration error:', error);
+      logger.error('Preview declaration error', error);
       res.status(500).json({ error: 'Failed to generate declaration preview.' });
     }
   });
 
-  // 7. POST /api/generate-bid-pack — Compiles Cover + TOC + Declarations + Vault PDFs
+  /** POST /api/generate-bid-pack — Compiles and streams an uncached per-tender Bid Pack PDF from RAM. */
   app.post('/api/generate-bid-pack', async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
@@ -337,12 +365,12 @@ export async function createApp() {
 
       Readable.from([pdfBuffer]).pipe(res);
     } catch (error) {
-      console.error('Generate bid pack error:', error);
+      logger.error('Generate bid pack error', error);
       res.status(500).json({ error: 'Failed to compile Bid Pack PDF.' });
     }
   });
 
-  // 7b. POST /api/generate-prebid-query — Local deterministic Pre-Bid Clarification Letter ("Lawyer" Feature)
+  /** POST /api/generate-prebid-query — Drafts a formal Pre-Bid clarification letter strictly in RAM. */
   app.post('/api/generate-prebid-query', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const bidId = sanitizeBidId(body.bid_id);
@@ -387,7 +415,7 @@ export async function createApp() {
     });
   });
 
-  // 7c. POST /api/generate-oem-email — Auto-Draft OEM MAF Request Email (strictly in RAM)
+  /** POST /api/generate-oem-email — Auto-drafts a matched OEM MAF request email in RAM. */
   app.post('/api/generate-oem-email', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const bidId = sanitizeBidId(body.bid_id);
@@ -400,8 +428,8 @@ export async function createApp() {
     const rawDeadline = Number(body.deadline_days);
     const deadlineDays =
       Number.isFinite(rawDeadline) && rawDeadline > 0
-        ? Math.min(365, Math.round(rawDeadline))
-        : sampleTender?.summary.closes_in_days ?? 7;
+        ? Math.min(MAX_DEADLINE_DAYS, Math.round(rawDeadline))
+        : sampleTender?.summary.closes_in_days ?? DEFAULT_DEADLINE_DAYS;
 
     const contacts = getOemContacts();
     const matched = matchOemContactForTender(tenderTitle, tenderTitle, contacts);
@@ -424,11 +452,12 @@ export async function createApp() {
     });
   });
 
-  // 8. In-Memory Audit History Endpoints
+  /** GET /api/audit-history — Lists in-memory compliance audit snapshots for the current session. */
   app.get('/api/audit-history', (_req: Request, res: Response) => {
     res.json({ history: getAuditHistory() });
   });
 
+  /** DELETE /api/audit-history/:id — Removes a single audit snapshot from server RAM. */
   app.delete('/api/audit-history/:id', (req: Request, res: Response) => {
     const id = String(req.params.id || '').trim();
     const removed = deleteAuditHistoryEntry(id);
@@ -439,16 +468,18 @@ export async function createApp() {
     res.json({ history: getAuditHistory() });
   });
 
+  /** DELETE /api/audit-history — Clears all in-memory audit snapshots for the current session. */
   app.delete('/api/audit-history', (_req: Request, res: Response) => {
     clearAuditHistory();
     res.json({ history: [] });
   });
 
-  // 9. Vault OEM Contacts Endpoints (RAM-only)
+  /** GET /api/oem-contacts — Lists saved OEM partner contacts stored in server RAM. */
   app.get('/api/oem-contacts', (_req: Request, res: Response) => {
     res.json({ contacts: getOemContacts() });
   });
 
+  /** POST /api/oem-contacts — Validates and appends a new OEM contact to server RAM. */
   app.post('/api/oem-contacts', (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const validation = validateOemContactInput({
@@ -468,6 +499,7 @@ export async function createApp() {
     });
   });
 
+  /** DELETE /api/oem-contacts/:id — Removes an OEM contact from server RAM. */
   app.delete('/api/oem-contacts/:id', (req: Request, res: Response) => {
     const id = String(req.params.id || '').trim();
     const removed = deleteOemContact(id);
@@ -496,41 +528,53 @@ export async function createApp() {
     next(err);
   });
 
-  // Serve Vite in dev or built dist/ in production
-  const isProd = process.env.NODE_ENV === 'production';
+  // Serve built dist/ in production (or whenever dist/index.html exists outside explicit dev mode)
   const distDir = path.resolve(__dirname, 'dist');
+  const distIndex = path.join(distDir, 'index.html');
+  const hasBuiltDist = fs.existsSync(distIndex);
+  const useViteDevMiddleware =
+    process.env.NODE_ENV === 'development' ||
+    (process.env.NODE_ENV !== 'production' && !hasBuiltDist);
 
-  if (!isProd) {
+  if (useViteDevMiddleware) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else if (fs.existsSync(distDir)) {
+  } else if (hasBuiltDist) {
     app.use(express.static(distDir));
     app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.sendFile(distIndex);
     });
   }
 
   return app;
 }
 
+function resolveRealPath(targetPath: string): string {
+  try {
+    return fs.realpathSync(targetPath);
+  } catch {
+    return path.resolve(targetPath);
+  }
+}
+
 // Start server when run directly
 const isDirectExecution =
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === path.resolve(__filename);
+  Boolean(process.argv[1]) &&
+  resolveRealPath(process.argv[1]) === resolveRealPath(__filename);
 
 if (isDirectExecution) {
   createApp()
     .then((app) => {
       app.listen(PORT, '0.0.0.0', () => {
-        console.log(`TenderGuard AI server listening on http://localhost:${PORT}`);
+        logger.info(`TenderGuard AI server listening on http://0.0.0.0:${PORT}`);
       });
     })
     .catch((err) => {
-      console.error('Failed to start TenderGuard AI server:', err);
+      logger.error('Failed to start TenderGuard AI server', err);
       process.exit(1);
     });
 }

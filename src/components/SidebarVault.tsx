@@ -50,7 +50,7 @@ function SimulatorToggleRow({
         aria-checked={checked}
         aria-label={label}
         onClick={() => onToggle(!checked)}
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-2 ${
           checked ? 'bg-[#E53A3B]' : 'bg-[#D1D1D1]'
         }`}
       >
@@ -64,6 +64,10 @@ function SimulatorToggleRow({
   );
 }
 
+/**
+ * Right-side MSME Vault drawer displaying verified RAM-only company credentials,
+ * live Judges Mode simulator controls, OEM Contacts directory, Vault PDFs, and About trigger.
+ */
 export function SidebarVault({
   isOpen,
   vault,
@@ -170,7 +174,7 @@ export function SidebarVault({
             type="button"
             onClick={onClose}
             aria-label="Close MSME Vault drawer"
-            className="p-2 rounded-md text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#F3F0E6] transition-colors"
+            className="p-2 rounded-md text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#F3F0E6] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -246,6 +250,7 @@ export function SidebarVault({
             <input
               id="turnover-slider"
               type="range"
+              aria-label="Simulated Annual Turnover in INR Crores"
               min={0.5}
               max={10.0}
               step={0.5}
@@ -256,7 +261,7 @@ export function SidebarVault({
                   simulated_turnover: parseFloat(e.target.value),
                 })
               }
-              className="vault-slider w-full mt-4"
+              className="vault-slider w-full mt-4 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
             />
             <div className="mt-1.5 flex justify-between font-mono text-[11px] text-[#5C5952] tabular-nums">
               <span>₹0.5 Cr</span>
@@ -279,8 +284,9 @@ export function SidebarVault({
               {isModified && (
                 <button
                   type="button"
+                  aria-label="Reset simulator controls to default MSME Vault values"
                   onClick={onResetSimulator}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#3B7A57] hover:underline whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#3B7A57] hover:underline whitespace-nowrap shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Reset</span>
@@ -407,7 +413,7 @@ export function SidebarVault({
               <button
                 type="submit"
                 disabled={isSavingOem}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] disabled:opacity-60 transition-colors"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#3B7A57] rounded-md hover:bg-[#2E6145] disabled:opacity-60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{isSavingOem ? 'Saving Contact...' : 'Save OEM Contact'}</span>
@@ -437,7 +443,7 @@ export function SidebarVault({
                       type="button"
                       aria-label={`Remove ${contact.company_name}`}
                       onClick={() => onDeleteOemContact(contact.id)}
-                      className="p-1.5 rounded text-[#5C5952] hover:text-[#E53A3B] hover:bg-[#F3F0E6] transition-colors shrink-0"
+                      className="p-1.5 rounded text-[#5C5952] hover:text-[#E53A3B] hover:bg-[#F3F0E6] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
@@ -470,7 +476,7 @@ export function SidebarVault({
                     type="button"
                     aria-label={`Inspect ${doc.label} PDF`}
                     onClick={() => onInspectVaultDoc(doc.filename, doc.label)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#2B2B2B] bg-[#F3F0E6] border border-[#D1D1D1] rounded hover:border-[#3B7A57] hover:text-[#3B7A57] transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#2B2B2B] bg-[#F3F0E6] border border-[#D1D1D1] rounded hover:border-[#3B7A57] hover:text-[#3B7A57] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
                   >
                     <FileText className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Inspect PDF</span>
@@ -485,11 +491,12 @@ export function SidebarVault({
         <div className="bg-[#F3F0E6] border-t border-[#D8D2C5] px-6 py-3 flex items-center justify-start">
           <button
             type="button"
+            aria-label="Open About TenderGuard AI modal"
             onClick={() => {
               onClose();
               onOpenAbout();
             }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D8D2C5] rounded-md hover:border-[#2B2B2B] hover:bg-[#F3F0E6] transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-[#2B2B2B] bg-[#FFFFFF] border border-[#D8D2C5] rounded-md hover:border-[#2B2B2B] hover:bg-[#F3F0E6] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
           >
             <Info className="w-4 h-4 text-[#2B2B2B]" aria-hidden="true" />
             <span>About</span>

@@ -1,6 +1,11 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import type { DeclarationType, VaultData } from '../src/types/tender';
-import { SAMPLE_TENDERS, VAULT_DATA, type SampleTenderDefinition } from './data';
+import type { DeclarationType, VaultData } from '../src/types/tender.ts';
+import {
+  A4_PAGE_HEIGHT,
+  A4_PAGE_WIDTH,
+  ORDERED_VAULT_PDF_FILES,
+} from './constants.ts';
+import { SAMPLE_TENDERS, VAULT_DATA, type SampleTenderDefinition } from './data.ts';
 
 // In-memory store for programmatically generated sample Vault and Tender PDFs.
 // Keeps repository lightweight (< 10 MB) and guarantees zero sensitive files hit disk.
@@ -77,7 +82,7 @@ async function buildVaultCertificatePdf(
   footerNote: string,
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.create();
-  const page = pdfDoc.addPage([595.28, 841.89]); // A4
+  const page = pdfDoc.addPage([A4_PAGE_WIDTH, A4_PAGE_HEIGHT]); // A4
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontMono = await pdfDoc.embedFont(StandardFonts.Courier);
@@ -176,7 +181,7 @@ async function buildSampleTenderPdf(def: SampleTenderDefinition): Promise<Uint8A
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
   for (const pageSpec of def.pages) {
-    const page = pdfDoc.addPage([595.28, 841.89]);
+    const page = pdfDoc.addPage([A4_PAGE_WIDTH, A4_PAGE_HEIGHT]);
     page.drawRectangle({
       x: 40,
       y: 750,
@@ -227,6 +232,10 @@ async function buildSampleTenderPdf(def: SampleTenderDefinition): Promise<Uint8A
 
 let initialized = false;
 
+/**
+ * Programmatically generates all 4 MSME Vault certificate PDFs and 3 sample
+ * GeM Tender PDFs strictly in server RAM once per process lifecycle.
+ */
 export async function ensureSamplePdfsGenerated(): Promise<void> {
   if (initialized) return;
 
@@ -306,16 +315,26 @@ export async function ensureSamplePdfsGenerated(): Promise<void> {
   initialized = true;
 }
 
+/**
+ * Returns the raw PDF bytes for an allowlisted MSME Vault certificate from RAM.
+ */
 export async function getVaultPdfBytes(filename: string): Promise<Uint8Array | undefined> {
   await ensureSamplePdfsGenerated();
   return vaultPdfStore.get(filename);
 }
 
+/**
+ * Returns the raw PDF bytes for a sample GeM tender specification from RAM.
+ */
 export async function getSampleTenderPdfBytes(bidId: string): Promise<Uint8Array | undefined> {
   await ensureSamplePdfsGenerated();
   return tenderPdfStore.get(bidId);
 }
 
+/**
+ * Generates a formal single-page compliance declaration PDF (Non-Blacklisting
+ * Affidavit or MSME EMD Exemption Declaration) stamped with company letterhead in RAM.
+ */
 export async function generateDeclarationPdf(
   bidId: string,
   tenderTitle: string,
@@ -324,7 +343,7 @@ export async function generateDeclarationPdf(
   generatedAt: Date = new Date(),
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.create();
-  const page = pdfDoc.addPage([595.28, 841.89]);
+  const page = pdfDoc.addPage([A4_PAGE_WIDTH, A4_PAGE_HEIGHT]);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontMono = await pdfDoc.embedFont(StandardFonts.Courier);
@@ -502,6 +521,10 @@ export async function generateDeclarationPdf(
   return pdfDoc.save();
 }
 
+/**
+ * Compiles a fresh, uncached per-tender Bid Pack PDF in server RAM containing
+ * a Cover Page with Table of Contents, optional declarations, and 4 Vault certificates.
+ */
 export async function generateCompiledBidPack(options: {
   bidId: string;
   tenderTitle: string;
@@ -527,7 +550,7 @@ export async function generateCompiledBidPack(options: {
   const fontMono = await mergedPdf.embedFont(StandardFonts.Courier);
 
   // Page 1: Cover Page + Table of Contents
-  const coverPage = mergedPdf.addPage([595.28, 841.89]);
+  const coverPage = mergedPdf.addPage([A4_PAGE_WIDTH, A4_PAGE_HEIGHT]);
   coverPage.drawRectangle({
     x: 36,
     y: 36,
@@ -723,13 +746,7 @@ export async function generateCompiledBidPack(options: {
     await appendPdfBytes(exemptionBytes);
   }
 
-  const orderedVaultFiles = [
-    'vault_udyam.pdf',
-    'vault_pan.pdf',
-    'vault_gst.pdf',
-    'vault_bis.pdf',
-  ];
-  for (const filename of orderedVaultFiles) {
+  for (const filename of ORDERED_VAULT_PDF_FILES) {
     const bytes = vaultPdfStore.get(filename);
     if (bytes) {
       await appendPdfBytes(bytes);

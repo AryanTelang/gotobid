@@ -11,6 +11,10 @@ interface PdfPreviewModalProps {
   onClose: () => void;
 }
 
+/**
+ * Accessible modal for previewing in-RAM generated legal declarations and
+ * MSME Vault PDF certificates with direct download support.
+ */
 export function PdfPreviewModal({
   isOpen,
   title,
@@ -65,7 +69,8 @@ export function PdfPreviewModal({
               <a
                 href={blobUrl}
                 download={filename}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#3B7A57] rounded hover:bg-[#2E6145] transition-colors whitespace-nowrap"
+                aria-label={`Download ${title} PDF`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#3B7A57] rounded hover:bg-[#2E6145] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57] focus-visible:ring-offset-1"
               >
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Download PDF</span>
@@ -75,7 +80,7 @@ export function PdfPreviewModal({
               type="button"
               onClick={onClose}
               aria-label="Close PDF preview"
-              className="p-1.5 rounded text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#FFFFFF] transition-colors"
+              className="p-1.5 rounded text-[#5C5952] hover:text-[#2B2B2B] hover:bg-[#FFFFFF] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B7A57]"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
