@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Public Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-kinari: #F3F0E6;
+  --color-gofun: #FFFFFF;
+  --color-sumi: #2B2B2B;
+  --color-sumi-muted: #5C5952;
+  --color-beni: #E53A3B;
+  --color-matsu: #3B7A57;
+  --color-matsu-dark: #2E6145;
+  --color-hairline: #D1D1D1;
+  --color-hairline-soft: #E5E1D6;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-kinari);
+    color: var(--color-sumi);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-kinari);
+    color: var(--color-sumi);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  [role="switch"],
+  input[type="checkbox"],
+  input[type="range"] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-matsu);
+    outline-offset: 2px;
+  }
+}
+
+/* Custom Range Slider styled to Kinari / Matsu palette */
+input[type="range"].vault-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 3px;
+  background: #DCD7C9;
+}
+
+input[type="range"].vault-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #3B7A57;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 3px rgba(43, 43, 43, 0.25);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].vault-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+input[type="range"].vault-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #3B7A57;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 3px rgba(43, 43, 43, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
