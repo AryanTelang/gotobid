@@ -50,6 +50,11 @@ const DEFAULT_SIMULATOR: SimulatorParams = {
   simulate_cc_instead_of_crac: false,
 };
 
+/**
+ * Root TenderGuard AI application workspace coordinating Live Bid Radar,
+ * unified Compliance Audits + Auto-Fix Bid Pack Compiler, About metrics,
+ * MSME Vault drawer, and declaration/query/email modals.
+ */
 export default function App() {
   const [vault, setVault] = useState<VaultData | null>(null);
   const [bids, setBids] = useState<BidSummary[]>([]);
@@ -101,6 +106,7 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const uploadedFileRef = useRef<File | null>(null);
 
+  /** Displays a transient toast notification and auto-dismisses after 4.5 seconds. */
   const showToast = useCallback(
     (tone: ToastMessage['tone'], title: string, description?: string) => {
       if (toastTimerRef.current) {
@@ -114,6 +120,7 @@ export default function App() {
     [],
   );
 
+  /** Refreshes the in-memory session audit history list from the backend. */
   const refreshAuditHistory = useCallback(async () => {
     try {
       const entries = await fetchAuditHistory();
@@ -126,6 +133,7 @@ export default function App() {
     }
   }, []);
 
+  /** Executes a compliance audit for the selected GeM bid ID under the active simulator parameters. */
   const runBidAudit = useCallback(
     async (bidId: string, simParams: SimulatorParams) => {
       setActiveBidId(bidId);
@@ -194,6 +202,7 @@ export default function App() {
 
   // Live re-run audit whenever simulator parameters change
   const simDebounceRef = useRef<number | null>(null);
+  /** Debounces Judges Mode simulator changes and re-evaluates the active tender live. */
   const handleSimulatorChange = useCallback(
     (nextSim: SimulatorParams) => {
       setSimulator(nextSim);
@@ -226,6 +235,7 @@ export default function App() {
     [activeBidId, runBidAudit, refreshAuditHistory],
   );
 
+  /** Resets all Judges Mode simulator controls back to verified MSME Vault defaults. */
   const handleResetSimulator = useCallback(() => {
     const base: SimulatorParams = {
       ...DEFAULT_SIMULATOR,
@@ -235,6 +245,7 @@ export default function App() {
     showToast('info', 'Simulator reset', 'Restored default MSME Vault parameters (₹3.5 Cr).');
   }, [vault, handleSimulatorChange, showToast]);
 
+  /** Switches to the Audits workspace and runs a live compliance audit for the clicked radar bid. */
   const handleAuditFromRadar = useCallback(
     async (bidId: string) => {
       setActiveView('audits');
@@ -243,6 +254,7 @@ export default function App() {
     [runBidAudit, simulator],
   );
 
+  /** Persists a new OEM partner contact in server RAM and re-evaluates the active tender. */
   const handleSaveOemContact = useCallback(
     async (input: { company_name: string; email: string; specialty: string }) => {
       const { contact, contacts } = await saveOemContact(input);
@@ -342,6 +354,7 @@ export default function App() {
     }
   };
 
+  /** Generates a Pre-Bid Meeting clarification letter locally in RAM for a flagged compliance clause. */
   const handleDraftPreBidQuery = useCallback(
     async (item: ComplianceCheckItem) => {
       if (!report) return;
@@ -372,6 +385,7 @@ export default function App() {
     [report, vault, showToast],
   );
 
+  /** Requests an auto-matched OEM MAF email draft for the active tender and opens the email modal. */
   const handleDraftOemEmail = useCallback(async () => {
     if (!report) return;
     try {
@@ -406,6 +420,7 @@ export default function App() {
     });
   };
 
+  /** Streams a single-page compliance declaration PDF preview from server RAM into the preview modal. */
   const handlePreviewDeclaration = async (docType: DeclarationType) => {
     if (!report) return;
     const title =
@@ -444,6 +459,7 @@ export default function App() {
     }
   };
 
+  /** Opens an allowlisted MSME Vault certificate PDF inside the in-memory preview modal. */
   const handleInspectVaultDoc = async (filename: string, label: string) => {
     setPdfPreview({
       isOpen: true,
@@ -468,6 +484,7 @@ export default function App() {
     }
   };
 
+  /** Audits a user-uploaded Tender PDF strictly in server RAM and opens the resulting scorecard. */
   const handleUploadCustomTender = async (file: File) => {
     setIsUploading(true);
     setAuditError(null);
@@ -489,6 +506,7 @@ export default function App() {
     }
   };
 
+  /** Compiles and triggers download of an uncached per-tender `Bid_Pack_<bid_id>.pdf` from server RAM. */
   const handleCompileBidPack = async () => {
     const targetBidId = report?.bid_id ?? activeBidId;
     if (!targetBidId) return;

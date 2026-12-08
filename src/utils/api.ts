@@ -11,6 +11,7 @@ import type {
   VaultData,
 } from '../types/tender';
 
+/** Fetches the pre-loaded MSME Vault company profile from `/api/vault`. */
 export async function fetchVaultData(): Promise<VaultData> {
   const res = await fetch('/api/vault');
   if (!res.ok) {
@@ -19,6 +20,7 @@ export async function fetchVaultData(): Promise<VaultData> {
   return (await res.json()) as VaultData;
 }
 
+/** Fetches matched GeM solar and electrical tenders from `/api/bids`. */
 export async function fetchMatchedBids(): Promise<BidSummary[]> {
   const res = await fetch('/api/bids');
   if (!res.ok) {
@@ -28,6 +30,7 @@ export async function fetchMatchedBids(): Promise<BidSummary[]> {
   return data.bids;
 }
 
+/** Runs a compliance audit for a sample GeM bid using active simulator parameters. */
 export async function analyzeTenderBid(
   bidId: string,
   simulator: SimulatorParams,
@@ -47,6 +50,7 @@ export async function analyzeTenderBid(
   return (await res.json()) as ComplianceAuditReport;
 }
 
+/** Uploads a custom Tender PDF to `/api/analyze-upload` for strictly in-RAM compliance auditing. */
 export async function analyzeUploadedTenderPdf(
   file: File,
   simulator: SimulatorParams,
@@ -73,6 +77,7 @@ export async function analyzeUploadedTenderPdf(
   return (await res.json()) as ComplianceAuditReport;
 }
 
+/** Requests a single-page compliance declaration PDF preview blob from `/api/preview-declaration`. */
 export async function fetchDeclarationPreviewBlob(
   bidId: string,
   tenderTitle: string,
@@ -94,6 +99,7 @@ export async function fetchDeclarationPreviewBlob(
   return await res.blob();
 }
 
+/** Fetches an allowlisted MSME Vault certificate PDF blob from `/api/documents/:filename`. */
 export async function fetchVaultDocumentBlob(filename: string): Promise<Blob> {
   const res = await fetch(`/api/documents/${encodeURIComponent(filename)}`);
   if (!res.ok) {
@@ -102,6 +108,7 @@ export async function fetchVaultDocumentBlob(filename: string): Promise<Blob> {
   return await res.blob();
 }
 
+/** Compiles and fetches an uncached per-tender Bid Pack PDF blob from `/api/generate-bid-pack`. */
 export async function compileBidPackBlob(params: {
   bid_id: string;
   tender_title: string;
@@ -128,6 +135,7 @@ export async function compileBidPackBlob(params: {
   return { blob: freshBlob, filename };
 }
 
+/** Fetches the current session's in-memory audit history entries from `/api/audit-history`. */
 export async function fetchAuditHistory(): Promise<AuditHistoryEntry[]> {
   const res = await fetch('/api/audit-history');
   if (!res.ok) {
@@ -137,6 +145,7 @@ export async function fetchAuditHistory(): Promise<AuditHistoryEntry[]> {
   return data.history;
 }
 
+/** Deletes a single audit history snapshot by ID and returns the remaining list. */
 export async function deleteAuditHistoryItem(historyId: string): Promise<AuditHistoryEntry[]> {
   const res = await fetch(`/api/audit-history/${encodeURIComponent(historyId)}`, {
     method: 'DELETE',
@@ -148,6 +157,7 @@ export async function deleteAuditHistoryItem(historyId: string): Promise<AuditHi
   return data.history;
 }
 
+/** Clears all session audit history entries in server RAM. */
 export async function clearAuditHistoryApi(): Promise<AuditHistoryEntry[]> {
   const res = await fetch('/api/audit-history', { method: 'DELETE' });
   if (!res.ok) {
@@ -157,6 +167,7 @@ export async function clearAuditHistoryApi(): Promise<AuditHistoryEntry[]> {
   return data.history;
 }
 
+/** Fetches all saved Vault OEM partner contacts from `/api/oem-contacts`. */
 export async function fetchOemContacts(): Promise<OemContact[]> {
   const res = await fetch('/api/oem-contacts');
   if (!res.ok) {
@@ -166,6 +177,7 @@ export async function fetchOemContacts(): Promise<OemContact[]> {
   return data.contacts;
 }
 
+/** Saves a new OEM partner contact to server RAM and returns the updated directory. */
 export async function saveOemContact(input: {
   company_name: string;
   email: string;
@@ -183,6 +195,7 @@ export async function saveOemContact(input: {
   return (await res.json()) as { contact: OemContact; contacts: OemContact[] };
 }
 
+/** Removes a saved OEM partner contact by ID and returns the remaining directory. */
 export async function removeOemContact(contactId: string): Promise<OemContact[]> {
   const res = await fetch(`/api/oem-contacts/${encodeURIComponent(contactId)}`, {
     method: 'DELETE',
@@ -195,6 +208,7 @@ export async function removeOemContact(contactId: string): Promise<OemContact[]>
   return data.contacts;
 }
 
+/** Requests a locally generated Pre-Bid Meeting clarification letter from `/api/generate-prebid-query`. */
 export async function generatePreBidQueryApi(input: {
   bid_id: string;
   tender_title: string;
@@ -215,6 +229,7 @@ export async function generatePreBidQueryApi(input: {
   return (await res.json()) as PreBidQueryDraft;
 }
 
+/** Requests a matched OEM Manufacturer Authorization Form (MAF) email draft from `/api/generate-oem-email`. */
 export async function generateOemEmailApi(input: {
   bid_id: string;
   tender_title: string;
@@ -246,6 +261,10 @@ export async function generateOemEmailApi(input: {
   };
 }
 
+/**
+ * Mirrors the server readiness score formula client-side to preview the projected
+ * score gain when Auto-Fix compliance declarations are toggled on.
+ */
 export function calculateClientProjectedScore(
   report: ComplianceAuditReport,
   includeAffidavit: boolean,

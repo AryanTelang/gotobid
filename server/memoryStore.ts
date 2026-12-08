@@ -27,6 +27,10 @@ let sequenceCounter = 1;
 let auditHistory: AuditHistoryEntry[] = [];
 let oemContacts: OemContact[] = INITIAL_OEM_CONTACTS.map((c) => ({ ...c }));
 
+/**
+ * Records an audit report snapshot in server RAM, deduplicating rapid identical
+ * re-submissions within a 2-second window and capping stored entries.
+ */
 export function recordAuditHistory(
   report: ComplianceAuditReport,
   simulator: SimulatorParams,
@@ -57,24 +61,32 @@ export function recordAuditHistory(
   return entry;
 }
 
+/** Returns all in-memory compliance audit snapshots ordered newest-first. */
 export function getAuditHistory(): AuditHistoryEntry[] {
   return auditHistory;
 }
 
+/** Removes a single audit history snapshot by ID and returns whether a record was deleted. */
 export function deleteAuditHistoryEntry(historyId: string): boolean {
   const before = auditHistory.length;
   auditHistory = auditHistory.filter((item) => item.history_id !== historyId);
   return auditHistory.length < before;
 }
 
+/** Clears all compliance audit snapshots stored in server RAM. */
 export function clearAuditHistory(): void {
   auditHistory = [];
 }
 
+/** Returns all saved OEM partner contacts stored in server RAM. */
 export function getOemContacts(): OemContact[] {
   return oemContacts;
 }
 
+/**
+ * Validates and normalizes user-submitted OEM contact fields (company name,
+ * email address, and product keywords) prior to storing them in RAM.
+ */
 export function validateOemContactInput(raw: {
   company_name?: unknown;
   email?: unknown;
@@ -112,6 +124,7 @@ export function validateOemContactInput(raw: {
   };
 }
 
+/** Prepends a validated OEM contact to the in-memory Vault directory. */
 export function addOemContact(input: {
   company_name: string;
   email: string;
@@ -128,12 +141,14 @@ export function addOemContact(input: {
   return created;
 }
 
+/** Deletes an OEM contact from server RAM by ID and returns whether it existed. */
 export function deleteOemContact(contactId: string): boolean {
   const before = oemContacts.length;
   oemContacts = oemContacts.filter((c) => c.id !== contactId);
   return oemContacts.length < before;
 }
 
+/** Resets both in-memory audit history and OEM contacts to deterministic initial fixtures for tests. */
 export function resetMemoryStoresForTests(): void {
   auditHistory = [];
   oemContacts = INITIAL_OEM_CONTACTS.map((c) => ({ ...c }));

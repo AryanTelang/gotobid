@@ -1,5 +1,6 @@
 import type { BidSummary, VaultData } from '../src/types/tender.ts';
 
+/** Structured blueprint used to render a multi-page sample GeM tender PDF in server RAM. */
 export interface SampleTenderDefinition {
   summary: BidSummary;
   pages: {
@@ -9,6 +10,10 @@ export interface SampleTenderDefinition {
   }[];
 }
 
+/**
+ * Pre-loaded private MSME Vault profile kept strictly in server RAM.
+ * Never persisted to a database and never transmitted to external LLM APIs.
+ */
 export const VAULT_DATA: VaultData = {
   company_name: 'Suryodaya Solar & Electricals Pvt. Ltd.',
   niche: 'Industrial Electrical & Solar Supplier',
@@ -53,10 +58,12 @@ export const VAULT_DATA: VaultData = {
   ],
 };
 
+/** Allowlist of pre-loaded MSME Vault PDF filenames permitted for `/api/documents/:filename`. */
 export const ALLOWED_VAULT_FILENAMES = new Set<string>(
   VAULT_DATA.documents.map((doc) => doc.filename),
 );
 
+/** Curated GeM tender definitions matched to NIC 27101 solar and electrical procurement. */
 export const SAMPLE_TENDERS: SampleTenderDefinition[] = [
   {
     summary: {
@@ -209,6 +216,9 @@ export const SAMPLE_TENDERS: SampleTenderDefinition[] = [
   },
 ];
 
+/**
+ * Looks up a pre-configured sample GeM tender definition by its Bid ID.
+ */
 export function getSampleTenderById(bidId: string): SampleTenderDefinition | undefined {
   return SAMPLE_TENDERS.find((tender) => tender.summary.id === bidId);
 }

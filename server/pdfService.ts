@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import type { DeclarationType, VaultData } from '../src/types/tender.ts';
 import {
   A4_PAGE_HEIGHT,
@@ -6,74 +6,22 @@ import {
   ORDERED_VAULT_PDF_FILES,
 } from './constants.ts';
 import { SAMPLE_TENDERS, VAULT_DATA, type SampleTenderDefinition } from './data.ts';
+import {
+  PDF_COLORS,
+  appendPdfDocumentBytes,
+  drawInstitutionalFrame,
+  drawLetterheadBand,
+  drawWrappedParagraph,
+  formatCompilationTimestamp,
+  sanitizePdfText,
+} from './pdfHelpers.ts';
 
 // In-memory store for programmatically generated sample Vault and Tender PDFs.
 // Keeps repository lightweight (< 10 MB) and guarantees zero sensitive files hit disk.
 const vaultPdfStore = new Map<string, Uint8Array>();
 const tenderPdfStore = new Map<string, Uint8Array>();
 
-const SUMI = rgb(0.169, 0.169, 0.169); // #2B2B2B
-const MUTED = rgb(0.38, 0.38, 0.38);
-const MATSU = rgb(0.231, 0.478, 0.341); // #3B7A57
-const BORDER = rgb(0.82, 0.82, 0.82); // #D1D1D1
-const KINARI = rgb(0.953, 0.941, 0.902); // #F3F0E6
-
-function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-  const words = text.replace(/\s+/g, ' ').trim().split(' ');
-  const lines: string[] = [];
-  let current = '';
-
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      current = word;
-    }
-  }
-  if (current) lines.push(current);
-  return lines;
-}
-
-function drawWrappedParagraph(
-  page: PDFPage,
-  text: string,
-  x: number,
-  y: number,
-  maxWidth: number,
-  font: PDFFont,
-  size: number,
-  lineHeight: number,
-  color = SUMI,
-): number {
-  const lines = wrapText(text, font, size, maxWidth);
-  let cursorY = y;
-  for (const line of lines) {
-    page.drawText(line, { x, y: cursorY, size, font, color });
-    cursorY -= lineHeight;
-  }
-  return cursorY;
-}
-
-function sanitizePdfText(value: string): string {
-  // pdf-lib StandardFonts (WinAnsi) only support Latin-1 characters; map ₹ cleanly to Rs.
-  return value.replace(/₹/g, 'Rs. ').replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ');
-}
-
-function formatCompilationTimestamp(date: Date): string {
-  const formatted = date.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: 'Asia/Kolkata',
-  });
-  return `${formatted} IST`;
-}
+const { SUMI, MUTED, MATSU, BORDER, KINARI } = PDF_COLORS;
 
 async function buildVaultCertificatePdf(
   title: string,
@@ -87,30 +35,7 @@ async function buildVaultCertificatePdf(
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontMono = await pdfDoc.embedFont(StandardFonts.Courier);
 
-  // Outer institutional border
-  page.drawRectangle({
-    x: 36,
-    y: 36,
-    width: 523.28,
-    height: 769.89,
-    borderColor: BORDER,
-    borderWidth: 1,
-  });
-
-  // Top header band
-  page.drawRectangle({
-    x: 36,
-    y: 726,
-    width: 523.28,
-    height: 79.89,
-    color: KINARI,
-  });
-  page.drawLine({
-    start: { x: 36, y: 726 },
-    end: { x: 559.28, y: 726 },
-    color: MATSU,
-    thickness: 2,
-  });
+  drawInstitutionalFrame(page, 726, 79.89, 2);
 
   page.drawText(sanitizePdfText(title), {
     x: 56,
@@ -356,47 +281,7 @@ export async function generateDeclarationPdf(
   });
   const timestamp = formatCompilationTimestamp(generatedAt);
 
-  // Letterhead header
-  page.drawRectangle({
-    x: 42,
-    y: 736,
-    width: 511.28,
-    height: 68,
-    color: KINARI,
-    borderColor: BORDER,
-    borderWidth: 1,
-  });
-  page.drawLine({
-    start: { x: 42, y: 736 },
-    end: { x: 553.28, y: 736 },
-    color: MATSU,
-    thickness: 2,
-  });
-
-  page.drawText(sanitizePdfText(vault.company_name.toUpperCase()), {
-    x: 56,
-    y: 780,
-    size: 13.5,
-    font: fontBold,
-    color: SUMI,
-  });
-  page.drawText(sanitizePdfText(vault.registered_address), {
-    x: 56,
-    y: 762,
-    size: 8.5,
-    font: fontRegular,
-    color: MUTED,
-  });
-  page.drawText(
-    sanitizePdfText(`GSTIN: ${vault.gstin}  |  PAN: ${vault.pan}  |  Udyam: ${vault.udyam}`),
-    {
-      x: 56,
-      y: 746,
-      size: 8.5,
-      font: fontMono,
-      color: MATSU,
-    },
-  );
+  drawLetterheadBand(page, vault, fontBold, fontRegular, fontMono);
 
   const isAffidavit = docType === 'affidavit';
   const heading = isAffidavit
@@ -551,27 +436,7 @@ export async function generateCompiledBidPack(options: {
 
   // Page 1: Cover Page + Table of Contents
   const coverPage = mergedPdf.addPage([A4_PAGE_WIDTH, A4_PAGE_HEIGHT]);
-  coverPage.drawRectangle({
-    x: 36,
-    y: 36,
-    width: 523.28,
-    height: 769.89,
-    borderColor: BORDER,
-    borderWidth: 1,
-  });
-  coverPage.drawRectangle({
-    x: 36,
-    y: 670,
-    width: 523.28,
-    height: 135.89,
-    color: KINARI,
-  });
-  coverPage.drawLine({
-    start: { x: 36, y: 670 },
-    end: { x: 559.28, y: 670 },
-    color: MATSU,
-    thickness: 3,
-  });
+  drawInstitutionalFrame(coverPage, 670, 135.89, 3);
 
   coverPage.drawText('TECHNICAL BID SUBMISSION PACK', {
     x: 56,
@@ -716,14 +581,6 @@ export async function generateCompiledBidPack(options: {
     },
   );
 
-  const appendPdfBytes = async (bytes: Uint8Array) => {
-    const srcDoc = await PDFDocument.load(bytes);
-    const copied = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
-    for (const p of copied) {
-      mergedPdf.addPage(p);
-    }
-  };
-
   if (options.includeAffidavit) {
     const affidavitBytes = await generateDeclarationPdf(
       options.bidId,
@@ -732,7 +589,7 @@ export async function generateCompiledBidPack(options: {
       vault,
       generatedAt,
     );
-    await appendPdfBytes(affidavitBytes);
+    await appendPdfDocumentBytes(mergedPdf, affidavitBytes);
   }
 
   if (options.includeMsmeExemption) {
@@ -743,13 +600,13 @@ export async function generateCompiledBidPack(options: {
       vault,
       generatedAt,
     );
-    await appendPdfBytes(exemptionBytes);
+    await appendPdfDocumentBytes(mergedPdf, exemptionBytes);
   }
 
   for (const filename of ORDERED_VAULT_PDF_FILES) {
     const bytes = vaultPdfStore.get(filename);
     if (bytes) {
-      await appendPdfBytes(bytes);
+      await appendPdfDocumentBytes(mergedPdf, bytes);
     }
   }
 
